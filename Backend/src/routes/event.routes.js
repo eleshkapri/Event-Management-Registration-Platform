@@ -1,4 +1,5 @@
 const { Router } = require("express");
+const { updateLandingPageController } = require("../controllers/builder.controller");
 const {
   createEventController,
   deleteEventController,
@@ -17,6 +18,7 @@ eventRouter.get("/", listOrgEventsController);
 eventRouter.post("/", createEventController);
 eventRouter.get("/:id", verifyEventOwnership, getEventByIdController);
 eventRouter.patch("/:id", verifyEventOwnership, updateEventController);
+eventRouter.put("/:id/landing-page", verifyEventOwnership, updateLandingPageController);
 eventRouter.delete("/:id", verifyEventOwnership, deleteEventController);
 
 module.exports = eventRouter;

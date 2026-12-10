@@ -4,9 +4,143 @@ const Organization = require("../models/organization.model");
 const Registration = require("../models/registration.model");
 const TicketCategory = require("../models/ticketCategory.model");
 
+const TECHFEST_FULL_SECTIONS = [
+  {
+    id: "sec_about",
+    type: "about",
+    title: "About the Event",
+    enabled: true,
+    data: {
+      summary:
+        "TechFest 2027 focuses on how real engineering teams design reliable data schemas, enforce access control on the server, and build accessible web interfaces without unnecessary complexity.",
+      callouts: [
+        "6 deep-dive talks from practicing staff and principal engineers",
+        "Interactive database schema and API review clinic",
+        "Free entry with transparent per-category seat caps",
+      ],
+    },
+  },
+  {
+    id: "sec_schedule",
+    type: "schedule",
+    title: "Event Schedule",
+    enabled: true,
+    data: {
+      items: [
+        { time: "09:30 AM", title: "Attendee Check-In & QR Pass Verification", track: "Main Atrium", speaker: "Volunteer Desk" },
+        { time: "10:15 AM", title: "Opening Keynote: Designing Resilient Full-Stack Platforms", track: "Stein Auditorium", speaker: "Priya Nair" },
+        { time: "11:45 AM", title: "Concurrency-Safe Seat Reservations in MongoDB", track: "Hall B", speaker: "Siddharth Kulkarni" },
+        { time: "01:00 PM", title: "Community Lunch & Engineering Roundtable", track: "Courtyard Lounge", speaker: "All Speakers" },
+        { time: "02:15 PM", title: "Accessible Design Systems & Fluid Web Motion", track: "Studio 2", speaker: "Neha Deshmukh" },
+        { time: "04:00 PM", title: "Architecture Q&A Panel and Closing Remarks", track: "Stein Auditorium", speaker: "Full Panel" },
+      ],
+    },
+  },
+  {
+    id: "sec_speakers",
+    type: "speakers",
+    title: "Speakers & Guests",
+    enabled: true,
+    data: {
+      items: [
+        {
+          name: "Priya Nair",
+          role: "Principal Software Engineer at PayGrid",
+          bio: "Leads distributed checkout architecture and high-availability merchant onboarding systems.",
+        },
+        {
+          name: "Siddharth Kulkarni",
+          role: "Staff Backend Architect at CloudPulse",
+          bio: "Specializes in MongoDB indexing, atomic concurrency control, and server-side access design.",
+        },
+        {
+          name: "Neha Deshmukh",
+          role: "Design Systems Lead at MetricFlow",
+          bio: "Focuses on responsive CSS architecture, contrast accessibility, and web performance engineering.",
+        },
+      ],
+    },
+  },
+  {
+    id: "sec_sponsors",
+    type: "sponsors",
+    title: "Community Sponsors",
+    enabled: true,
+    data: {
+      items: [
+        { name: "Delhi OSS Guild", tier: "Community Partner" },
+        { name: "CloudPulse Labs", tier: "Infrastructure Partner" },
+        { name: "CampusDevs India", tier: "Student Outreach" },
+        { name: "BuildLog Press", tier: "Media Partner" },
+      ],
+    },
+  },
+  {
+    id: "sec_venue",
+    type: "venue",
+    title: "Venue Details",
+    enabled: true,
+    data: {
+      venueName: "India Habitat Centre (Stein Auditorium)",
+      address: "Lodhi Road, Near Jor Bagh Metro Station, New Delhi 110003",
+      instructions: "Entry opens at 09:00 AM via Gate 3. Please carry your Registration ID and a photo ID.",
+    },
+  },
+  {
+    id: "sec_faqs",
+    type: "faqs",
+    title: "Frequently Asked Questions",
+    enabled: true,
+    data: {
+      items: [
+        {
+          q: "Is there any registration fee?",
+          a: "No. Every ticket category (General Admission, Student Pass, and VIP Guest) is completely free.",
+        },
+        {
+          q: "How do I get my entry pass after submitting the form?",
+          a: "Right after registering, you receive a unique Registration ID, a confirmation email, and a downloadable QR ticket pass.",
+        },
+        {
+          q: "What happens if a ticket category fills up?",
+          a: "Once a category hits its seat limit or the registration deadline passes, that tier automatically closes to prevent overbooking.",
+        },
+      ],
+    },
+  },
+  {
+    id: "sec_contact",
+    type: "contact",
+    title: "Contact Information",
+    enabled: true,
+    data: {
+      organizer: "Northstar Engineering Forum",
+      email: "techfest@northstarforum.in",
+      phone: "+91 98114 52980",
+      hours: "Mon–Sat, 10:00 AM – 6:30 PM IST",
+    },
+  },
+];
+
 async function seedNorthstarPortfolio(orgId) {
   const existingEvents = await Event.countDocuments({ organizationId: orgId });
-  if (existingEvents > 0) return;
+  if (existingEvents > 0) {
+    const existingTechfest = await Event.findOne({ organizationId: orgId, slug: "techfest-2027" });
+    if (
+      existingTechfest &&
+      Array.isArray(existingTechfest.landingPageConfig?.sections) &&
+      existingTechfest.landingPageConfig.sections.length === 1 &&
+      existingTechfest.landingPageConfig.sections[0]?.id === "sec_about"
+    ) {
+      existingTechfest.landingPageConfig = {
+        ...existingTechfest.landingPageConfig,
+        sections: TECHFEST_FULL_SECTIONS,
+      };
+      existingTechfest.markModified("landingPageConfig");
+      await existingTechfest.save();
+    }
+    return;
+  }
 
   const techfest = await Event.create({
     organizationId: orgId,
@@ -42,23 +176,7 @@ async function seedNorthstarPortfolio(orgId) {
         "Hands-on database schema and API design clinic",
         "Complimentary pass with instant QR check-in",
       ],
-      sections: [
-        {
-          id: "sec_about",
-          type: "about",
-          title: "About the Event",
-          enabled: true,
-          data: {
-            summary:
-              "TechFest 2027 focuses on how real engineering teams design reliable data schemas, enforce access control on the server, and build accessible web interfaces without unnecessary complexity.",
-            callouts: [
-              "6 deep-dive talks from practicing staff and principal engineers",
-              "Interactive database schema and API review clinic",
-              "Free entry with transparent per-category seat caps",
-            ],
-          },
-        },
-      ],
+      sections: TECHFEST_FULL_SECTIONS,
     },
     formFields: [
       { id: "fld_name", label: "Full Name", type: "short_text", required: true, placeholder: "e.g. Rohan Deshpande", options: [] },

@@ -275,7 +275,9 @@ export default function EventManagePage() {
 
       <div key={activeTab} className="anim-fade">
         {activeTab === "overview" && <AnalyticsOverviewTab event={event} />}
-        {activeTab === "builder" && <LandingBuilderTab event={event} />}
+        {activeTab === "builder" && (
+          <LandingBuilderTab key={event.id} event={event} onEventUpdated={setEvent} />
+        )}
         {activeTab === "form" && <FormBuilderTab event={event} />}
         {activeTab === "tickets" && <TicketsTab event={event} />}
         {activeTab === "participants" && <ParticipantsTab event={event} />}

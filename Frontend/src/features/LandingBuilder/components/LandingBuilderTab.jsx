@@ -3,6 +3,7 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   ExternalLinkIcon,
+  EyeIcon,
   PlusIcon,
   TrashIcon,
   UploadCloudIcon,
@@ -16,7 +17,9 @@ import {
 } from "../../../services/mockData";
 import { safeMediaSrc, validateImageWithSignature } from "../../../utils/security";
 import { trackPointerSpotlight } from "../../../utils/spotlight";
+import { saveLandingPageConfig, uploadMediaImage } from "../../Events/event.api";
 import LandingPageRenderer from "./LandingPageRenderer";
+import SectionItemEditor from "./SectionItemEditor";
 import "../style/landingBuilder.scss";
 
 function createDefaultSection(type) {
@@ -58,24 +61,60 @@ function createDefaultSection(type) {
       data: { organizer: "Event Team", email: "events@org.com", phone: "+91 98765 43210", hours: "10 AM – 6 PM" },
     },
   };
+
   return { id, type, enabled: true, ...(defaults[type] || defaults.about) };
 }
 
-export default function LandingBuilderTab({ event }) {
-  const { updateEvent, updateLandingConfig, showToast } = usePlatform();
+function normalizeInitialConfig(event) {
+  const cfg = event?.landingPageConfig || {};
+  return {
+    templateId: cfg.templateId || "editorial-warm",
+    themeColorId: cfg.themeColorId || "coral",
+    fontId: cfg.fontId || "jakarta",
+    heroHeadline: cfg.heroHeadline || event?.name || "Featured Event",
+    heroSubheadline: cfg.heroSubheadline || event?.description || "",
+    highlights: Array.isArray(cfg.highlights) ? cfg.highlights : [],
+    sections: Array.isArray(cfg.sections) ? cfg.sections : [],
+  };
+}
+
+export default function LandingBuilderTab({ event, onEventUpdated }) {
+  const { showToast } = usePlatform();
+  const [draftConfig, setDraftConfig] = useState(() => normalizeInitialConfig(event));
+  const [draftBannerUrl, setDraftBannerUrl] = useState(event?.bannerUrl || "/images/hero-auditorium.jpg");
+  const [draftLogoUrl, setDraftLogoUrl] = useState(event?.logoUrl || "");
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
   const [subTab, setSubTab] = useState("sections");
-  const [expandedSecId, setExpandedSecId] = useState(event.landingPageConfig?.sections?.[0]?.id || "");
+  const [expandedSecId, setExpandedSecId] = useState(
+    () => normalizeInitialConfig(event).sections?.[0]?.id || ""
+  );
   const [newSecType, setNewSecType] = useState("schedule");
   const [deviceView, setDeviceView] = useState("desktop");
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false);
   const [dragIndex, setDragIndex] = useState(null);
   const [newHighlight, setNewHighlight] = useState("");
+  const [uploadingAsset, setUploadingAsset] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
-  const config = event.landingPageConfig;
-  const sections = config.sections || [];
+  const sections = draftConfig.sections || [];
+
+  const previewEvent = {
+    ...event,
+    bannerUrl: draftBannerUrl,
+    logoUrl: draftLogoUrl,
+    landingPageConfig: draftConfig,
+  };
+
+  const patchConfig = (patch) => {
+    setDraftConfig((prev) => ({ ...prev, ...patch }));
+    setHasUnsavedChanges(true);
+    setSaveError("");
+  };
 
   const setSections = (nextSections) => {
-    updateLandingConfig(event.id, { sections: nextSections });
+    patchConfig({ sections: nextSections });
   };
 
   const moveSection = (index, direction) => {
@@ -96,37 +135,79 @@ export default function LandingBuilderTab({ event }) {
     setDragIndex(null);
   };
 
-  const updateSectionField = (secId, updater) => {
+  const updateSection = (secId, updater) => {
     setSections(sections.map((s) => (s.id === secId ? updater(s) : s)));
   };
 
-  const handleBannerUpload = async (e) => {
+  const handleImageUpload = async (targetKey, e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
     const check = await validateImageWithSignature(file, 3);
     if (!check.valid) {
       showToast(check.error, "danger");
       e.target.value = "";
       return;
     }
-    if (String(event.bannerUrl || "").startsWith("blob:")) {
-      URL.revokeObjectURL(event.bannerUrl);
+
+    setUploadingAsset(targetKey);
+    try {
+      const res = await uploadMediaImage(file);
+      if (targetKey === "bannerUrl") {
+        setDraftBannerUrl(res.url);
+        showToast("Custom banner uploaded. Save changes to persist layout.");
+      } else {
+        setDraftLogoUrl(res.url);
+        showToast("Event emblem uploaded. Save changes to persist layout.");
+      }
+      setHasUnsavedChanges(true);
+    } catch (err) {
+      showToast(err?.response?.data?.message || "Image upload failed.", "danger");
+    } finally {
+      setUploadingAsset("");
+      e.target.value = "";
     }
-    updateEvent(event.id, { bannerUrl: URL.createObjectURL(file) });
-    showToast("Updated event banner image.");
   };
 
   const addHighlight = () => {
-    if (!newHighlight.trim()) return;
-    updateLandingConfig(event.id, {
-      highlights: [...(config.highlights || []), newHighlight.trim()],
-    });
+    const trimmed = newHighlight.trim();
+    if (!trimmed) return;
+    patchConfig({ highlights: [...(draftConfig.highlights || []), trimmed] });
     setNewHighlight("");
+  };
+
+  const handleSave = async () => {
+    setSaveError("");
+    if (String(draftConfig.heroHeadline || "").trim().length < 3) {
+      setSaveError("Hero headline must be at least 3 characters.");
+      setSubTab("hero");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await saveLandingPageConfig(event.id, {
+        ...draftConfig,
+        bannerUrl: draftBannerUrl,
+        logoUrl: draftLogoUrl,
+      });
+      setDraftConfig(normalizeInitialConfig(res.event));
+      setDraftBannerUrl(res.event.bannerUrl || "/images/hero-auditorium.jpg");
+      setDraftLogoUrl(res.event.logoUrl || "");
+      setHasUnsavedChanges(false);
+      onEventUpdated?.(res.event);
+      showToast("Landing page layout & styles saved.");
+    } catch (err) {
+      const msg = err?.response?.data?.message || "Could not save landing page changes.";
+      setSaveError(msg);
+      showToast(msg, "danger");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div className="builder-shell">
-      {/* Left Studio Controls */}
       <aside className="card builder-controls">
         <div className="builder-subtabs">
           <button
@@ -161,9 +242,9 @@ export default function LandingBuilderTab({ event }) {
                   <button
                     key={tpl.id}
                     type="button"
-                    className={`template-choice spotlight-card ${config.templateId === tpl.id ? "is-selected" : ""}`}
+                    className={`template-choice spotlight-card ${draftConfig.templateId === tpl.id ? "is-selected" : ""}`}
                     onMouseMove={trackPointerSpotlight}
-                    onClick={() => updateLandingConfig(event.id, { templateId: tpl.id })}
+                    onClick={() => patchConfig({ templateId: tpl.id })}
                   >
                     <strong>{tpl.name}</strong>
                     <span>{tpl.description}</span>
@@ -179,8 +260,8 @@ export default function LandingBuilderTab({ event }) {
                   <button
                     key={preset.id}
                     type="button"
-                    className={`swatch-btn ${config.themeColorId === preset.id ? "is-selected" : ""}`}
-                    onClick={() => updateLandingConfig(event.id, { themeColorId: preset.id })}
+                    className={`swatch-btn ${draftConfig.themeColorId === preset.id ? "is-selected" : ""}`}
+                    onClick={() => patchConfig({ themeColorId: preset.id })}
                   >
                     <span className="dot" style={{ background: preset.accent }} />
                     <span>{preset.name}</span>
@@ -194,8 +275,8 @@ export default function LandingBuilderTab({ event }) {
               <select
                 id="lp-font-select"
                 className="select"
-                value={config.fontId}
-                onChange={(e) => updateLandingConfig(event.id, { fontId: e.target.value })}
+                value={draftConfig.fontId}
+                onChange={(e) => patchConfig({ fontId: e.target.value })}
               >
                 {FONT_PRESETS.map((f) => (
                   <option key={f.id} value={f.id}>
@@ -214,8 +295,9 @@ export default function LandingBuilderTab({ event }) {
               <input
                 id="hero-headline"
                 className="input"
-                value={config.heroHeadline || ""}
-                onChange={(e) => updateLandingConfig(event.id, { heroHeadline: e.target.value })}
+                maxLength={180}
+                value={draftConfig.heroHeadline || ""}
+                onChange={(e) => patchConfig({ heroHeadline: e.target.value })}
               />
             </div>
 
@@ -224,28 +306,83 @@ export default function LandingBuilderTab({ event }) {
               <textarea
                 id="hero-sub"
                 className="textarea"
-                value={config.heroSubheadline || ""}
-                onChange={(e) => updateLandingConfig(event.id, { heroSubheadline: e.target.value })}
+                maxLength={600}
+                value={draftConfig.heroSubheadline || ""}
+                onChange={(e) => patchConfig({ heroSubheadline: e.target.value })}
               />
             </div>
 
             <div className="field-group">
-              <span className="field-label">Custom Hero Banner</span>
+              <div className="field-label-row">
+                <span className="field-label">Custom Hero Banner</span>
+                {draftBannerUrl && draftBannerUrl !== "/images/hero-auditorium.jpg" && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--xs"
+                    onClick={() => {
+                      setDraftBannerUrl("/images/hero-auditorium.jpg");
+                      setHasUnsavedChanges(true);
+                    }}
+                  >
+                    Reset Default
+                  </button>
+                )}
+              </div>
               <label className="dropzone-box" htmlFor="builder-banner-upload">
                 <img
-                  src={safeMediaSrc(event.bannerUrl, "/images/hero-auditorium.jpg")}
-                  alt="Banner"
+                  src={safeMediaSrc(draftBannerUrl, "/images/hero-auditorium.jpg")}
+                  alt="Banner preview"
                   className="dropzone-box__preview"
                 />
-                <span style={{ fontSize: "0.8rem", fontWeight: 600 }}>
-                  <UploadCloudIcon style={{ width: 15, height: 15, verticalAlign: "middle" }} /> Upload new banner (PNG, JPG, WebP)
+                <span className="dropzone-box__label">
+                  <UploadCloudIcon style={{ width: 15, height: 15, verticalAlign: "middle" }} />{" "}
+                  {uploadingAsset === "bannerUrl"
+                    ? "Uploading custom banner..."
+                    : "Upload new banner (PNG, JPG, WebP)"}
                 </span>
                 <input
                   id="builder-banner-upload"
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
+                  disabled={Boolean(uploadingAsset)}
                   hidden
-                  onChange={handleBannerUpload}
+                  onChange={(e) => handleImageUpload("bannerUrl", e)}
+                />
+              </label>
+            </div>
+
+            <div className="field-group">
+              <div className="field-label-row">
+                <span className="field-label">Event Emblem / Logo</span>
+                {draftLogoUrl && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--xs"
+                    onClick={() => {
+                      setDraftLogoUrl("");
+                      setHasUnsavedChanges(true);
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              <label className="dropzone-box" htmlFor="builder-logo-upload">
+                {draftLogoUrl ? (
+                  <img src={safeMediaSrc(draftLogoUrl, "")} alt="Emblem" className="dropzone-box__avatar" />
+                ) : (
+                  <UploadCloudIcon />
+                )}
+                <span className="dropzone-box__label">
+                  {uploadingAsset === "logoUrl" ? "Uploading emblem..." : "Upload event emblem"}
+                </span>
+                <input
+                  id="builder-logo-upload"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={Boolean(uploadingAsset)}
+                  hidden
+                  onChange={(e) => handleImageUpload("logoUrl", e)}
                 />
               </label>
             </div>
@@ -265,15 +402,15 @@ export default function LandingBuilderTab({ event }) {
                 </button>
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.35rem" }}>
-                {(config.highlights || []).map((hl, idx) => (
+                {(draftConfig.highlights || []).map((hl, idx) => (
                   <span key={idx} className="badge badge--neutral" style={{ gap: "0.4rem" }}>
                     {hl}
                     <button
                       type="button"
                       style={{ border: "none", background: "transparent", cursor: "pointer", fontWeight: 700 }}
                       onClick={() =>
-                        updateLandingConfig(event.id, {
-                          highlights: config.highlights.filter((_, i) => i !== idx),
+                        patchConfig({
+                          highlights: draftConfig.highlights.filter((_, i) => i !== idx),
                         })
                       }
                       aria-label="Remove highlight"
@@ -316,11 +453,12 @@ export default function LandingBuilderTab({ event }) {
               </button>
             </div>
 
-            <p className="field-hint">Drag sections or use the arrow controls to reorder your page layout.</p>
+            <p className="field-hint">Drag sections or use controls to reorder, hide, or edit page layout.</p>
 
             <div className="section-stack">
               {sections.map((sec, idx) => {
                 const isExpanded = expandedSecId === sec.id;
+                const isHidden = sec.enabled === false;
                 return (
                   <div
                     key={sec.id}
@@ -329,7 +467,9 @@ export default function LandingBuilderTab({ event }) {
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={() => onDropSection(idx)}
                     onMouseMove={trackPointerSpotlight}
-                    className={`section-item-card spotlight-card ${isExpanded ? "is-expanded" : ""} ${dragIndex === idx ? "is-dragging" : ""}`}
+                    className={`section-item-card spotlight-card ${isExpanded ? "is-expanded" : ""} ${
+                      dragIndex === idx ? "is-dragging" : ""
+                    } ${isHidden ? "is-hidden-sec" : ""}`}
                   >
                     <div className="section-item-card__bar">
                       <div className="left">
@@ -345,6 +485,17 @@ export default function LandingBuilderTab({ event }) {
                       </div>
 
                       <div className="controls">
+                        <button
+                          type="button"
+                          className={`btn btn--ghost btn--icon section-toggle-btn ${isHidden ? "is-off" : ""}`}
+                          title={isHidden ? "Show section on page" : "Hide section from page"}
+                          aria-label={isHidden ? "Show section" : "Hide section"}
+                          onClick={() =>
+                            updateSection(sec.id, (s) => ({ ...s, enabled: s.enabled === false }))
+                          }
+                        >
+                          <EyeIcon off={isHidden} size={15} />
+                        </button>
                         <button
                           type="button"
                           className="btn btn--ghost btn--icon"
@@ -375,302 +526,10 @@ export default function LandingBuilderTab({ event }) {
                     </div>
 
                     {isExpanded && (
-                      <div className="section-item-card__editor">
-                        <div className="field-group">
-                          <label>Section Heading</label>
-                          <input
-                            className="input"
-                            value={sec.title}
-                            onChange={(e) =>
-                              updateSectionField(sec.id, (s) => ({ ...s, title: e.target.value }))
-                            }
-                          />
-                        </div>
-
-                        {sec.type === "about" && (
-                          <div className="field-group">
-                            <label>About Summary</label>
-                            <textarea
-                              className="textarea"
-                              value={sec.data?.summary || ""}
-                              onChange={(e) =>
-                                updateSectionField(sec.id, (s) => ({
-                                  ...s,
-                                  data: { ...s.data, summary: e.target.value },
-                                }))
-                              }
-                            />
-                          </div>
-                        )}
-
-                        {sec.type === "schedule" && (
-                          <div className="field-group">
-                            <span className="field-label">Schedule Sessions</span>
-                            {(sec.data?.items || []).map((item, i) => (
-                              <div key={i} style={{ display: "grid", gridTemplateColumns: "90px 1fr", gap: "0.4rem" }}>
-                                <input
-                                  className="input"
-                                  value={item.time}
-                                  placeholder="10:00 AM"
-                                  onChange={(e) =>
-                                    updateSectionField(sec.id, (s) => ({
-                                      ...s,
-                                      data: {
-                                        ...s.data,
-                                        items: s.data.items.map((it, idx2) =>
-                                          idx2 === i ? { ...it, time: e.target.value } : it
-                                        ),
-                                      },
-                                    }))
-                                  }
-                                />
-                                <input
-                                  className="input"
-                                  value={item.title}
-                                  placeholder="Session title"
-                                  onChange={(e) =>
-                                    updateSectionField(sec.id, (s) => ({
-                                      ...s,
-                                      data: {
-                                        ...s.data,
-                                        items: s.data.items.map((it, idx2) =>
-                                          idx2 === i ? { ...it, title: e.target.value } : it
-                                        ),
-                                      },
-                                    }))
-                                  }
-                                />
-                              </div>
-                            ))}
-                            <button
-                              type="button"
-                              className="btn btn--secondary btn--sm"
-                              onClick={() =>
-                                updateSectionField(sec.id, (s) => ({
-                                  ...s,
-                                  data: {
-                                    ...s.data,
-                                    items: [
-                                      ...(s.data?.items || []),
-                                      { time: "04:00 PM", title: "New Session", track: "Hall A", speaker: "Speaker" },
-                                    ],
-                                  },
-                                }))
-                              }
-                            >
-                              + Add Session
-                            </button>
-                          </div>
-                        )}
-
-                        {sec.type === "speakers" && (
-                          <div className="field-group">
-                            <span className="field-label">Speakers</span>
-                            {(sec.data?.items || []).map((sp, i) => (
-                              <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
-                                <input
-                                  className="input"
-                                  value={sp.name}
-                                  placeholder="Name"
-                                  onChange={(e) =>
-                                    updateSectionField(sec.id, (s) => ({
-                                      ...s,
-                                      data: {
-                                        ...s.data,
-                                        items: s.data.items.map((it, idx2) =>
-                                          idx2 === i ? { ...it, name: e.target.value } : it
-                                        ),
-                                      },
-                                    }))
-                                  }
-                                />
-                                <input
-                                  className="input"
-                                  value={sp.role}
-                                  placeholder="Title / Company"
-                                  onChange={(e) =>
-                                    updateSectionField(sec.id, (s) => ({
-                                      ...s,
-                                      data: {
-                                        ...s.data,
-                                        items: s.data.items.map((it, idx2) =>
-                                          idx2 === i ? { ...it, role: e.target.value } : it
-                                        ),
-                                      },
-                                    }))
-                                  }
-                                />
-                              </div>
-                            ))}
-                            <button
-                              type="button"
-                              className="btn btn--secondary btn--sm"
-                              onClick={() =>
-                                updateSectionField(sec.id, (s) => ({
-                                  ...s,
-                                  data: {
-                                    ...s.data,
-                                    items: [...(s.data?.items || []), { name: "New Speaker", role: "Guest", bio: "Topic details" }],
-                                  },
-                                }))
-                              }
-                            >
-                              + Add Speaker
-                            </button>
-                          </div>
-                        )}
-
-                        {sec.type === "sponsors" && (
-                          <div className="field-group">
-                            <span className="field-label">Sponsors</span>
-                            {(sec.data?.items || []).map((sp, i) => (
-                              <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
-                                <input
-                                  className="input"
-                                  value={sp.name}
-                                  onChange={(e) =>
-                                    updateSectionField(sec.id, (s) => ({
-                                      ...s,
-                                      data: {
-                                        ...s.data,
-                                        items: s.data.items.map((it, idx2) =>
-                                          idx2 === i ? { ...it, name: e.target.value } : it
-                                        ),
-                                      },
-                                    }))
-                                  }
-                                />
-                                <input
-                                  className="input"
-                                  value={sp.tier}
-                                  onChange={(e) =>
-                                    updateSectionField(sec.id, (s) => ({
-                                      ...s,
-                                      data: {
-                                        ...s.data,
-                                        items: s.data.items.map((it, idx2) =>
-                                          idx2 === i ? { ...it, tier: e.target.value } : it
-                                        ),
-                                      },
-                                    }))
-                                  }
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {sec.type === "venue" && (
-                          <div className="field-group">
-                            <label>Venue Name</label>
-                            <input
-                              className="input"
-                              value={sec.data?.venueName || ""}
-                              onChange={(e) =>
-                                updateSectionField(sec.id, (s) => ({
-                                  ...s,
-                                  data: { ...s.data, venueName: e.target.value },
-                                }))
-                              }
-                            />
-                            <label>Address / Instructions</label>
-                            <input
-                              className="input"
-                              value={sec.data?.address || ""}
-                              onChange={(e) =>
-                                updateSectionField(sec.id, (s) => ({
-                                  ...s,
-                                  data: { ...s.data, address: e.target.value },
-                                }))
-                              }
-                            />
-                          </div>
-                        )}
-
-                        {sec.type === "faqs" && (
-                          <div className="field-group">
-                            <span className="field-label">FAQs</span>
-                            {(sec.data?.items || []).map((faq, i) => (
-                              <div key={i} style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                                <input
-                                  className="input"
-                                  value={faq.q}
-                                  placeholder="Question"
-                                  onChange={(e) =>
-                                    updateSectionField(sec.id, (s) => ({
-                                      ...s,
-                                      data: {
-                                        ...s.data,
-                                        items: s.data.items.map((it, idx2) =>
-                                          idx2 === i ? { ...it, q: e.target.value } : it
-                                        ),
-                                      },
-                                    }))
-                                  }
-                                />
-                                <input
-                                  className="input"
-                                  value={faq.a}
-                                  placeholder="Answer"
-                                  onChange={(e) =>
-                                    updateSectionField(sec.id, (s) => ({
-                                      ...s,
-                                      data: {
-                                        ...s.data,
-                                        items: s.data.items.map((it, idx2) =>
-                                          idx2 === i ? { ...it, a: e.target.value } : it
-                                        ),
-                                      },
-                                    }))
-                                  }
-                                />
-                              </div>
-                            ))}
-                            <button
-                              type="button"
-                              className="btn btn--secondary btn--sm"
-                              onClick={() =>
-                                updateSectionField(sec.id, (s) => ({
-                                  ...s,
-                                  data: {
-                                    ...s.data,
-                                    items: [...(s.data?.items || []), { q: "New question?", a: "Answer here." }],
-                                  },
-                                }))
-                              }
-                            >
-                              + Add FAQ
-                            </button>
-                          </div>
-                        )}
-
-                        {sec.type === "contact" && (
-                          <div className="field-group">
-                            <label>Support Email</label>
-                            <input
-                              className="input"
-                              value={sec.data?.email || ""}
-                              onChange={(e) =>
-                                updateSectionField(sec.id, (s) => ({
-                                  ...s,
-                                  data: { ...s.data, email: e.target.value },
-                                }))
-                              }
-                            />
-                            <label>Support Phone</label>
-                            <input
-                              className="input"
-                              value={sec.data?.phone || ""}
-                              onChange={(e) =>
-                                updateSectionField(sec.id, (s) => ({
-                                  ...s,
-                                  data: { ...s.data, phone: e.target.value },
-                                }))
-                              }
-                            />
-                          </div>
-                        )}
-                      </div>
+                      <SectionItemEditor
+                        section={sec}
+                        onUpdate={(updater) => updateSection(sec.id, updater)}
+                      />
                     )}
                   </div>
                 );
@@ -679,13 +538,26 @@ export default function LandingBuilderTab({ event }) {
           </div>
         )}
 
-        <button
-          type="button"
-          className="btn btn--primary btn--full"
-          onClick={() => showToast("Landing page layout & styles saved!")}
-        >
-          Save Landing Page Changes
-        </button>
+        <div className="builder-save-bar">
+          {saveError && (
+            <div className="details-error-banner" role="alert">
+              {saveError}
+            </div>
+          )}
+          <div className="builder-save-meta">
+            <span className={`builder-save-badge ${hasUnsavedChanges ? "is-dirty" : ""}`}>
+              {hasUnsavedChanges ? "Unsaved changes" : "Saved in database"}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn--primary btn--full"
+            onClick={handleSave}
+            disabled={saving || Boolean(uploadingAsset)}
+          >
+            {saving ? "Saving Layout..." : "Save Landing Page Changes"}
+          </button>
+        </div>
       </aside>
 
       {/* Right Live Preview Pane */}
@@ -725,7 +597,7 @@ export default function LandingBuilderTab({ event }) {
 
         <div className="builder-preview-pane__canvas">
           <div className={`device-frame ${deviceView === "mobile" ? "is-mobile" : ""}`}>
-            <LandingPageRenderer event={event} previewMode />
+            <LandingPageRenderer event={previewEvent} previewMode />
           </div>
         </div>
       </section>
@@ -740,7 +612,7 @@ export default function LandingBuilderTab({ event }) {
               </button>
             </div>
             <div style={{ padding: "1rem" }}>
-              <LandingPageRenderer event={event} previewMode />
+              <LandingPageRenderer event={previewEvent} previewMode />
             </div>
           </div>
         </div>

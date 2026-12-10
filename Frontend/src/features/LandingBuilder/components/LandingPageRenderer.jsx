@@ -90,7 +90,15 @@ export default function LandingPageRenderer({
       <header className={`lp-hero ${heroTemplateClass}`}>
         <div className="lp-hero__copy">
           <div className="lp-hero__eyebrow anim-enter" style={{ "--stagger": "0ms" }}>
-            <span className="eyebrow-dot" />
+            {event?.logoUrl ? (
+              <img
+                src={safeMediaSrc(event.logoUrl, "")}
+                alt={organizerName || event?.name || "Event emblem"}
+                className="lp-hero__emblem"
+              />
+            ) : (
+              <span className="eyebrow-dot" />
+            )}
             <span>{event?.category || "Featured Event"}</span>
             {organizerName && (
               <>
@@ -480,6 +488,25 @@ export default function LandingPageRenderer({
             )}
           </section>
         ))}
+
+        {Array.isArray(event?.galleryImages) && event.galleryImages.length > 0 && (
+          <section className="lp-section" id="lp-sec-gallery">
+            <div className="lp-section__head">
+              <h2>Event Gallery</h2>
+              <span>photos</span>
+            </div>
+            <div className="lp-gallery-grid">
+              {event.galleryImages.map((imgUrl, idx) => (
+                <figure key={`${imgUrl}-${idx}`} className="lp-gallery-card">
+                  <img
+                    src={safeMediaSrc(imgUrl, "/images/hero-auditorium.jpg")}
+                    alt={`${event?.name || "Event"} gallery ${idx + 1}`}
+                  />
+                </figure>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Ticket & Registration Form Slot */}
         {children}

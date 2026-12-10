@@ -297,6 +297,7 @@ async function deleteEventController(req, res) {
 }
 
 module.exports = {
+  serializeEventWithCategories,
   listOrgEventsController,
   createEventController,
   getEventByIdController,

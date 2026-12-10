@@ -36,6 +36,11 @@ export async function updateEventDetails(eventId, payload) {
   return data;
 }
 
+export async function saveLandingPageConfig(eventId, payload) {
+  const { data } = await api.put(`/api/events/${eventId}/landing-page`, payload);
+  return data;
+}
+
 export async function deleteEventById(eventId) {
   const { data } = await api.delete(`/api/events/${eventId}`);
   return data;
