@@ -1,0 +1,127 @@
+.card {
+  position: relative;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  transition:
+    transform 0.28s var(--ease-spring),
+    border-color 0.22s ease,
+    box-shadow 0.28s var(--ease-spring);
+
+  &--interactive {
+    overflow: hidden;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform 0.32s var(--ease-spring);
+      pointer-events: none;
+    }
+
+    &:hover {
+      transform: translateY(-4px);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-md);
+
+      &::after {
+        transform: scaleX(1);
+      }
+    }
+  }
+}
+
+.spotlight-card {
+  --bx: 50%;
+  --by: 50%;
+  position: relative;
+  overflow: hidden;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: radial-gradient(
+      240px circle at var(--bx) var(--by),
+      color-mix(in srgb, var(--accent-primary) 58%, transparent),
+      transparent 58%
+    );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease;
+    z-index: 2;
+  }
+
+  &:hover::before {
+    opacity: 1;
+  }
+}
+
+.tilt-card {
+  transform-style: preserve-3d;
+  will-change: transform;
+
+  &:hover {
+    transform: perspective(1000px) rotateX(calc(var(--my, 0) * -2.2deg))
+      rotateY(calc(var(--mx, 0) * 2.2deg)) translateY(-4px);
+  }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.62rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+
+  &--published,
+  &--confirmed,
+  &--success {
+    background: var(--status-success-bg);
+    color: var(--status-success-text);
+  }
+
+  &--draft,
+  &--warning,
+  &--low {
+    background: var(--status-warn-bg);
+    color: var(--status-warn-text);
+  }
+
+  &--closed,
+  &--cancelled,
+  &--danger {
+    background: var(--status-danger-bg);
+    color: var(--status-danger-text);
+  }
+
+  &--neutral {
+    background: var(--status-neutral-bg);
+    color: var(--status-neutral-text);
+  }
+
+  &--brand {
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+  }
+
+  &--teal {
+    background: var(--accent-secondary-soft);
+    color: var(--accent-secondary);
+  }
+}
