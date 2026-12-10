@@ -15,30 +15,51 @@ export function validateDynamicAnswers(fields, values) {
       }
     }
 
-    if (!val && val !== 0) continue;
+    if (field.type === "checkbox") {
+      if (Array.isArray(val) && val.length > 0 && Array.isArray(field.options) && field.options.length > 0) {
+        const cleanOpts = new Set(field.options.map((o) => String(o).trim()).filter(Boolean));
+        if (val.some((selected) => !cleanOpts.has(selected))) {
+          errors[field.id] = `Please pick valid options for ${field.label}.`;
+        }
+      }
+      continue;
+    }
 
-    if (field.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(val))) {
+    if (val === undefined || val === null || String(val).trim() === "") continue;
+    const strVal = String(val).trim();
+
+    if (field.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(strVal)) {
       errors[field.id] = "Please enter a valid email address.";
     }
 
-    if (field.type === "phone" && !/^[+\d\s()-]{7,18}$/.test(String(val).trim())) {
+    if (field.type === "phone" && !/^[+\d\s()-]{7,18}$/.test(strVal)) {
       errors[field.id] = "Please enter a valid phone number.";
     }
 
+    if (field.type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(strVal)) {
+      errors[field.id] = "Please select a valid date.";
+    }
+
     if (field.type === "number") {
-      const num = Number(val);
-      if (Number.isNaN(num)) errors[field.id] = "Must be a valid number.";
-      if (field.min !== undefined && field.min !== "" && num < Number(field.min)) {
-        errors[field.id] = `Minimum value is ${field.min}.`;
-      }
-      if (field.max !== undefined && field.max !== "" && num > Number(field.max)) {
-        errors[field.id] = `Maximum value is ${field.max}.`;
+      const num = Number(strVal);
+      if (!Number.isFinite(num)) {
+        errors[field.id] = "Must be a valid number.";
+      } else {
+        if (field.min !== undefined && field.min !== "" && num < Number(field.min)) {
+          errors[field.id] = `Minimum value is ${field.min}.`;
+        }
+        if (field.max !== undefined && field.max !== "" && num > Number(field.max)) {
+          errors[field.id] = `Maximum value is ${field.max}.`;
+        }
       }
     }
 
-    if ((field.type === "short_text" || field.type === "long_text") && field.minLength) {
-      if (String(val).trim().length < Number(field.minLength)) {
+    if (field.type === "short_text" || field.type === "long_text") {
+      if (field.minLength !== undefined && field.minLength !== "" && strVal.length < Number(field.minLength)) {
         errors[field.id] = `Minimum ${field.minLength} characters required.`;
+      }
+      if (field.maxLength !== undefined && field.maxLength !== "" && strVal.length > Number(field.maxLength)) {
+        errors[field.id] = `Maximum ${field.maxLength} characters allowed.`;
       }
     }
   }

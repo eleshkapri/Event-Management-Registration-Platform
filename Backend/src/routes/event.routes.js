@@ -7,6 +7,7 @@ const {
   listOrgEventsController,
   updateEventController,
 } = require("../controllers/event.controller");
+const { updateEventFormController } = require("../controllers/form.controller");
 const { authOrganization } = require("../middlewares/auth.middleware");
 const { verifyEventOwnership } = require("../middlewares/ownership.middleware");
 
@@ -19,6 +20,7 @@ eventRouter.post("/", createEventController);
 eventRouter.get("/:id", verifyEventOwnership, getEventByIdController);
 eventRouter.patch("/:id", verifyEventOwnership, updateEventController);
 eventRouter.put("/:id/landing-page", verifyEventOwnership, updateLandingPageController);
+eventRouter.put("/:id/form", verifyEventOwnership, updateEventFormController);
 eventRouter.delete("/:id", verifyEventOwnership, deleteEventController);
 
 module.exports = eventRouter;

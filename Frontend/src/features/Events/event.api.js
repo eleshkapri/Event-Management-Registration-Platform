@@ -41,6 +41,11 @@ export async function saveLandingPageConfig(eventId, payload) {
   return data;
 }
 
+export async function saveEventFormFields(eventId, formFields) {
+  const { data } = await api.put(`/api/events/${eventId}/form`, { formFields });
+  return data;
+}
+
 export async function deleteEventById(eventId) {
   const { data } = await api.delete(`/api/events/${eventId}`);
   return data;

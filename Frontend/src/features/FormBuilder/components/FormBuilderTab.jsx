@@ -3,8 +3,9 @@ import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from "../../../compon
 import { usePlatform } from "../../../context/platformContext";
 import { FIELD_TYPES } from "../../../services/mockData";
 import { trackPointerSpotlight } from "../../../utils/spotlight";
-import DynamicFormRenderer from "./DynamicFormRenderer";
+import { saveEventFormFields } from "../../Events/event.api";
 import { validateDynamicAnswers } from "../utils/validateForm";
+import DynamicFormRenderer from "./DynamicFormRenderer";
 import "../style/formBuilder.scss";
 
 const QUICK_PRESETS = [
@@ -13,34 +14,48 @@ const QUICK_PRESETS = [
   { label: "Year of Study", type: "dropdown", required: false, options: ["1st Year", "2nd Year", "3rd Year", "4th Year", "Graduated"] },
   { label: "Company", type: "short_text", required: false, placeholder: "Current organization" },
   { label: "Designation", type: "short_text", required: false, placeholder: "e.g. Software Engineer" },
+  { label: "Age", type: "number", required: false, min: 14, max: 99, placeholder: "Your age" },
   { label: "Gender", type: "radio", required: false, options: ["Female", "Male", "Non-binary", "Prefer not to say"] },
   { label: "Date of Birth", type: "date", required: false },
+  { label: "Address", type: "long_text", required: false, placeholder: "City, State" },
+  { label: "Session Topics", type: "checkbox", required: false, options: ["Backend Architecture", "Frontend Performance", "Database Indexing"] },
 ];
 
-export default function FormBuilderTab({ event }) {
-  const { updateFormFields, showToast } = usePlatform();
+export default function FormBuilderTab({ event, onEventUpdated }) {
+  const { showToast } = usePlatform();
+  const [draftFields, setDraftFields] = useState(() =>
+    Array.isArray(event?.formFields) ? event.formFields : []
+  );
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [previewValues, setPreviewValues] = useState({});
   const [previewErrors, setPreviewErrors] = useState({});
 
-  const fields = event.formFields || [];
+  const commitDraft = (nextFields) => {
+    setDraftFields(nextFields);
+    setHasUnsavedChanges(true);
+    setSaveError("");
+  };
 
   const addField = (preset = null) => {
     const needsOptions = preset && ["dropdown", "radio", "checkbox"].includes(preset.type);
     const created = {
-      id: `fld_${Date.now()}_${Math.floor(Math.random() * 99)}`,
-      label: preset?.label || "Custom Question",
+      id: `fld_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+      label: preset?.label || `Custom Field ${draftFields.length + 1}`,
       type: preset?.type || "short_text",
       required: preset?.required ?? false,
       placeholder: preset?.placeholder || "",
       options: preset?.options || (needsOptions ? ["Option 1", "Option 2"] : []),
+      ...(preset?.min !== undefined ? { min: preset.min } : {}),
+      ...(preset?.max !== undefined ? { max: preset.max } : {}),
     };
-    updateFormFields(event.id, [...fields, created]);
+    commitDraft([...draftFields, created]);
   };
 
   const updateField = (id, patch) => {
-    updateFormFields(
-      event.id,
-      fields.map((f) => {
+    commitDraft(
+      draftFields.map((f) => {
         if (f.id !== id) return f;
         const next = { ...f, ...patch };
         if (["dropdown", "radio", "checkbox"].includes(next.type) && (!next.options || !next.options.length)) {
@@ -53,16 +68,63 @@ export default function FormBuilderTab({ event }) {
 
   const moveField = (index, dir) => {
     const target = index + dir;
-    if (target < 0 || target >= fields.length) return;
-    const copy = [...fields];
+    if (target < 0 || target >= draftFields.length) return;
+    const copy = [...draftFields];
     const [item] = copy.splice(index, 1);
     copy.splice(target, 0, item);
-    updateFormFields(event.id, copy);
+    commitDraft(copy);
+  };
+
+  const handleSaveForm = async () => {
+    setSaveError("");
+    if (draftFields.length === 0) {
+      setSaveError("Include at least one field in the registration form.");
+      return;
+    }
+
+    const normalized = draftFields.map((f) => {
+      const cleanOpts = (f.options || []).map((o) => String(o).trim()).filter(Boolean);
+      const out = {
+        ...f,
+        label: String(f.label || "").trim(),
+        options: ["dropdown", "radio", "checkbox"].includes(f.type) ? cleanOpts : [],
+      };
+      return out;
+    });
+
+    const missingLabel = normalized.find((f) => !f.label);
+    if (missingLabel) {
+      setSaveError("Every field must have a non-empty label.");
+      return;
+    }
+
+    const emptyChoice = normalized.find(
+      (f) => ["dropdown", "radio", "checkbox"].includes(f.type) && f.options.length === 0
+    );
+    if (emptyChoice) {
+      setSaveError(`"${emptyChoice.label}" requires at least one custom option.`);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await saveEventFormFields(event.id, normalized);
+      setDraftFields(res.event.formFields || normalized);
+      setHasUnsavedChanges(false);
+      onEventUpdated?.(res.event);
+      showToast("Dynamic registration form saved.");
+    } catch (err) {
+      const msg = err?.response?.data?.message || "Could not save registration form.";
+      setSaveError(msg);
+      showToast(msg, "danger");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const testPreviewValidation = (e) => {
     e.preventDefault();
-    const errs = validateDynamicAnswers(fields, previewValues);
+    const errs = validateDynamicAnswers(draftFields, previewValues);
     setPreviewErrors(errs);
     if (Object.keys(errs).length === 0) {
       showToast("All form validations passed!");
@@ -71,10 +133,10 @@ export default function FormBuilderTab({ event }) {
 
   return (
     <div className="form-builder-grid">
-      <section className="card" style={{ padding: "1.25rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem", flexWrap: "wrap", gap: "0.5rem" }}>
+      <section className="card form-editor-panel">
+        <div className="form-editor-panel__head">
           <div>
-            <h2 style={{ fontSize: "1.08rem" }}>Registration Form Fields</h2>
+            <h2>Registration Form Fields</h2>
             <p className="field-hint">Design the fields attendees complete on your public registration page.</p>
           </div>
           <button type="button" className="btn btn--primary btn--sm" onClick={() => addField()}>
@@ -97,8 +159,9 @@ export default function FormBuilderTab({ event }) {
         </div>
 
         <div className="field-builder-list">
-          {fields.map((fld, idx) => {
+          {draftFields.map((fld, idx) => {
             const hasOptions = ["dropdown", "radio", "checkbox"].includes(fld.type);
+            const isTextType = fld.type === "short_text" || fld.type === "long_text";
             return (
               <article
                 key={fld.id}
@@ -107,11 +170,11 @@ export default function FormBuilderTab({ event }) {
               >
                 <div className="field-builder-card__head">
                   <span className="badge badge--neutral">Field #{idx + 1}</span>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
                     <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer" }}>
                       <input
                         type="checkbox"
-                        checked={fld.required}
+                        checked={Boolean(fld.required)}
                         onChange={(e) => updateField(fld.id, { required: e.target.checked })}
                       />
                       Mandatory
@@ -128,7 +191,7 @@ export default function FormBuilderTab({ event }) {
                     <button
                       type="button"
                       className="btn btn--ghost btn--icon"
-                      disabled={idx === fields.length - 1}
+                      disabled={idx === draftFields.length - 1}
                       onClick={() => moveField(idx, 1)}
                       aria-label="Move field down"
                     >
@@ -137,7 +200,8 @@ export default function FormBuilderTab({ event }) {
                     <button
                       type="button"
                       className="btn btn--ghost btn--icon"
-                      onClick={() => updateFormFields(event.id, fields.filter((x) => x.id !== fld.id))}
+                      disabled={draftFields.length === 1}
+                      onClick={() => commitDraft(draftFields.filter((x) => x.id !== fld.id))}
                       aria-label="Delete field"
                     >
                       <TrashIcon />
@@ -151,6 +215,7 @@ export default function FormBuilderTab({ event }) {
                     <input
                       className="input"
                       value={fld.label}
+                      maxLength={120}
                       onChange={(e) => updateField(fld.id, { label: e.target.value })}
                     />
                   </div>
@@ -182,6 +247,33 @@ export default function FormBuilderTab({ event }) {
                   </div>
                 )}
 
+                {isTextType && (
+                  <div className="field-builder-card__grid">
+                    <div className="field-group">
+                      <label>Minimum Length</label>
+                      <input
+                        type="number"
+                        min={0}
+                        className="input"
+                        placeholder="Optional"
+                        value={fld.minLength ?? ""}
+                        onChange={(e) => updateField(fld.id, { minLength: e.target.value })}
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label>Maximum Length</label>
+                      <input
+                        type="number"
+                        min={1}
+                        className="input"
+                        placeholder="Optional"
+                        value={fld.maxLength ?? ""}
+                        onChange={(e) => updateField(fld.id, { maxLength: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {fld.type === "number" && (
                   <div className="field-builder-card__grid">
                     <div className="field-group">
@@ -189,6 +281,7 @@ export default function FormBuilderTab({ event }) {
                       <input
                         type="number"
                         className="input"
+                        placeholder="Optional"
                         value={fld.min ?? ""}
                         onChange={(e) => updateField(fld.id, { min: e.target.value })}
                       />
@@ -198,6 +291,7 @@ export default function FormBuilderTab({ event }) {
                       <input
                         type="number"
                         className="input"
+                        placeholder="Optional"
                         value={fld.max ?? ""}
                         onChange={(e) => updateField(fld.id, { max: e.target.value })}
                       />
@@ -225,14 +319,26 @@ export default function FormBuilderTab({ event }) {
           })}
         </div>
 
-        <button
-          type="button"
-          className="btn btn--primary btn--full"
-          style={{ marginTop: "1rem" }}
-          onClick={() => showToast("Dynamic registration form saved!")}
-        >
-          Save Registration Form
-        </button>
+        <div className="builder-save-bar" style={{ marginTop: "1rem" }}>
+          {saveError && (
+            <div className="details-error-banner" role="alert">
+              {saveError}
+            </div>
+          )}
+          <div className="builder-save-meta">
+            <span className={`builder-save-badge ${hasUnsavedChanges ? "is-dirty" : ""}`}>
+              {hasUnsavedChanges ? "Unsaved changes" : "Saved in database"}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn--primary btn--full"
+            onClick={handleSaveForm}
+            disabled={saving}
+          >
+            {saving ? "Saving Form..." : "Save Registration Form"}
+          </button>
+        </div>
       </section>
 
       {/* Live Form Preview */}
@@ -241,7 +347,7 @@ export default function FormBuilderTab({ event }) {
         <p>Preview how visitors complete and validate your registration form before publishing.</p>
         <form onSubmit={testPreviewValidation} noValidate>
           <DynamicFormRenderer
-            fields={fields}
+            fields={draftFields}
             values={previewValues}
             errors={previewErrors}
             onChange={(label, val) => {

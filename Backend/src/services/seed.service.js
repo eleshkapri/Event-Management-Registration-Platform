@@ -122,22 +122,67 @@ const TECHFEST_FULL_SECTIONS = [
   },
 ];
 
+const TECHFEST_FULL_FORM_FIELDS = [
+  { id: "fld_name", label: "Full Name", type: "short_text", required: true, placeholder: "e.g. Rohan Deshpande", options: [] },
+  { id: "fld_email", label: "Email Address", type: "email", required: true, placeholder: "you@domain.com", options: [] },
+  { id: "fld_phone", label: "Phone Number", type: "phone", required: true, placeholder: "+91 98114 52980", options: [] },
+  { id: "fld_college", label: "College / Company", type: "short_text", required: true, placeholder: "University or employer name", options: [] },
+  {
+    id: "fld_role",
+    label: "Current Track",
+    type: "dropdown",
+    required: true,
+    placeholder: "Select your primary track",
+    options: ["Student / Fresher", "Frontend Developer", "Backend / Full-Stack", "Product Designer"],
+  },
+  {
+    id: "fld_pref",
+    label: "Afternoon Session Preference",
+    type: "radio",
+    required: false,
+    placeholder: "",
+    options: ["Systems & Backend Track", "UI & Accessibility Track", "Open Q&A Panel"],
+  },
+  {
+    id: "fld_notes",
+    label: "Topics or Questions for Speakers",
+    type: "long_text",
+    required: false,
+    placeholder: "Optional question you would like addressed during the Q&A...",
+    options: [],
+  },
+];
+
 async function seedNorthstarPortfolio(orgId) {
   const existingEvents = await Event.countDocuments({ organizationId: orgId });
   if (existingEvents > 0) {
     const existingTechfest = await Event.findOne({ organizationId: orgId, slug: "techfest-2027" });
-    if (
-      existingTechfest &&
-      Array.isArray(existingTechfest.landingPageConfig?.sections) &&
-      existingTechfest.landingPageConfig.sections.length === 1 &&
-      existingTechfest.landingPageConfig.sections[0]?.id === "sec_about"
-    ) {
-      existingTechfest.landingPageConfig = {
-        ...existingTechfest.landingPageConfig,
-        sections: TECHFEST_FULL_SECTIONS,
-      };
-      existingTechfest.markModified("landingPageConfig");
-      await existingTechfest.save();
+    if (existingTechfest) {
+      let dirty = false;
+      if (
+        Array.isArray(existingTechfest.landingPageConfig?.sections) &&
+        existingTechfest.landingPageConfig.sections.length === 1 &&
+        existingTechfest.landingPageConfig.sections[0]?.id === "sec_about"
+      ) {
+        existingTechfest.landingPageConfig = {
+          ...existingTechfest.landingPageConfig,
+          sections: TECHFEST_FULL_SECTIONS,
+        };
+        existingTechfest.markModified("landingPageConfig");
+        dirty = true;
+      }
+      if (
+        Array.isArray(existingTechfest.formFields) &&
+        existingTechfest.formFields.length === 3 &&
+        existingTechfest.formFields[0]?.id === "fld_name"
+      ) {
+        existingTechfest.formFields = TECHFEST_FULL_FORM_FIELDS;
+        existingTechfest.markModified("formFields");
+        dirty = true;
+      }
+      if (dirty) {
+        await existingTechfest.save();
+      }
     }
     return;
   }
@@ -178,11 +223,7 @@ async function seedNorthstarPortfolio(orgId) {
       ],
       sections: TECHFEST_FULL_SECTIONS,
     },
-    formFields: [
-      { id: "fld_name", label: "Full Name", type: "short_text", required: true, placeholder: "e.g. Rohan Deshpande", options: [] },
-      { id: "fld_email", label: "Email Address", type: "email", required: true, placeholder: "you@domain.com", options: [] },
-      { id: "fld_phone", label: "Phone Number", type: "phone", required: true, placeholder: "+91 98114 52980", options: [] },
-    ],
+    formFields: TECHFEST_FULL_FORM_FIELDS,
   });
 
   const workshop = await Event.create({
