@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
 import { useAuth } from "../features/Auth/hooks/useAuth";
 import { getPersonInitials } from "../utils/format";
+import { safeMediaSrc } from "../utils/security";
 import {
   CalendarIcon,
   ExternalLinkIcon,
@@ -84,15 +85,19 @@ export default function OrgShell({ title, subtitle, actions, children }) {
         <div className="org-sidebar__footer">
           <div className="org-profile-card">
             {organization?.logoUrl ? (
-              <img src={organization.logoUrl} alt={organization.name} className="org-profile-card__avatar" />
+              <img
+                src={safeMediaSrc(organization.logoUrl, "")}
+                alt={organization.name}
+                className="org-profile-card__avatar"
+              />
             ) : (
               <div className="org-profile-card__initials" aria-hidden="true">
                 {getPersonInitials(organization?.name, "NF")}
               </div>
             )}
             <div className="org-profile-card__meta">
-              <strong>{organization?.name || "Northstar Engineering Forum"}</strong>
-              <span>{organization?.email || "hello@northstarforum.in"}</span>
+              <strong>{organization?.name || "Organization"}</strong>
+              <span>{organization?.email || ""}</span>
             </div>
           </div>
 

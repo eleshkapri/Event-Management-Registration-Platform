@@ -1,6 +1,9 @@
 const express = require("express");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
+const authRouter = require("./routes/auth.routes");
+const { sanitizeRequestPayload } = require("./middlewares/sanitize.middleware");
+const { UPLOAD_ROOT } = require("./middlewares/upload.middleware");
 
 const app = express();
 app.disable("x-powered-by");
@@ -47,11 +50,25 @@ app.use(
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 app.use(cookieParser());
+app.use(sanitizeRequestPayload);
+
+app.use(
+  "/uploads",
+  (_req, res, next) => {
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    next();
+  },
+  express.static(UPLOAD_ROOT, { dotfiles: "ignore", index: false, maxAge: "1d" })
+);
+
 app.use("/api", apiRateLimiter);
 
 app.get("/api/health", (_req, res) => {
-  res.status(200).json({ status: "ok", stage: "module-0-ui-scaffold" });
+  res.status(200).json({ status: "ok", stage: "module-1-auth" });
 });
+
+app.use("/api/auth", authRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ message: "Endpoint not found." });

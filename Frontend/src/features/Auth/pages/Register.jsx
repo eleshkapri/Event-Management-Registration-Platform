@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router";
 import { EyeIcon, UploadCloudIcon } from "../../../components/Icons";
 import ThemeToggle from "../../../components/ThemeToggle";
 import { sanitizeText, validateImageWithSignature } from "../../../utils/security";
@@ -8,7 +8,7 @@ import { useAuth } from "../hooks/useAuth";
 import "../style/auth.scss";
 
 export default function Register() {
-  const { handleRegister, loading } = useAuth();
+  const { organization, initializing, handleRegister, loading } = useAuth();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -18,14 +18,29 @@ export default function Register() {
     password: "",
     description: "",
   });
+  const [logoFile, setLogoFile] = useState(null);
   const [logoPreviewUrl, setLogoPreviewUrl] = useState("");
   const [logoError, setLogoError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
+  const [serverError, setServerError] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (logoPreviewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(logoPreviewUrl);
+      }
+    };
+  }, [logoPreviewUrl]);
+
+  if (!initializing && organization) {
+    return <Navigate to="/" replace />;
+  }
 
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => ({ ...prev, [key]: "" }));
+    setServerError("");
   };
 
   const handleLogoChange = async (e) => {
@@ -34,11 +49,13 @@ export default function Register() {
     const check = await validateImageWithSignature(file, 3);
     if (!check.valid) {
       setLogoError(check.error);
+      setLogoFile(null);
       e.target.value = "";
       return;
     }
     setLogoError("");
     if (logoPreviewUrl.startsWith("blob:")) URL.revokeObjectURL(logoPreviewUrl);
+    setLogoFile(file);
     setLogoPreviewUrl(URL.createObjectURL(file));
   };
 
@@ -49,7 +66,7 @@ export default function Register() {
     if (p.length >= 8) score += 1;
     if (/[A-Z]/.test(p) && /[a-z]/.test(p)) score += 1;
     if (/[0-9!@#$%^&*]/.test(p)) score += 1;
-    if (score === 1) return { pct: 35, label: "Weak", color: "#b91c1c" };
+    if (score <= 1) return { pct: 35, label: "Weak", color: "#b91c1c" };
     if (score === 2) return { pct: 68, label: "Good", color: "#b45309" };
     return { pct: 100, label: "Strong", color: "#15803d" };
   })();
@@ -57,26 +74,36 @@ export default function Register() {
   const validate = () => {
     const next = {};
     if (form.name.trim().length < 2) next.name = "Organization name is required.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) next.email = "Enter a valid email address.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      next.email = "Enter a valid email address.";
+    }
     if (!/^[+\d\s()-]{7,18}$/.test(form.phone.trim())) next.phone = "Enter a valid phone number.";
     if (form.password.length < 6) next.password = "Password must be at least 6 characters.";
-    if (form.description.trim().length < 10) next.description = "Please provide an organization summary (at least 10 characters).";
+    if (form.description.trim().length < 10) {
+      next.description = "Please provide an organization summary (at least 10 characters).";
+    }
     setErrors(next);
     return Object.keys(next).length === 0;
   };
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
-    await handleRegister({
-      name: sanitizeText(form.name, 120),
-      email: sanitizeText(form.email, 120),
-      phone: sanitizeText(form.phone, 40),
-      password: form.password,
-      description: sanitizeText(form.description, 600),
-      logoPreviewUrl,
-    });
-    navigate("/");
+    if (loading || !validate()) return;
+    setServerError("");
+
+    try {
+      await handleRegister({
+        name: sanitizeText(form.name, 120),
+        email: sanitizeText(form.email, 120).toLowerCase(),
+        phone: sanitizeText(form.phone, 40),
+        password: form.password,
+        description: sanitizeText(form.description, 1000),
+        logoFile,
+      });
+      navigate("/", { replace: true });
+    } catch (err) {
+      setServerError(err?.response?.data?.message || "Could not create organization account.");
+    }
   };
 
   return (
@@ -126,6 +153,8 @@ export default function Register() {
             <h1>Register your organization</h1>
             <p>Fill out your organization profile to open your event dashboard.</p>
           </div>
+
+          {serverError && <div className="auth-panel__alert auth-panel__alert--error">{serverError}</div>}
 
           <form className="auth-panel__form" onSubmit={onSubmit} noValidate>
             <div className="field-group">

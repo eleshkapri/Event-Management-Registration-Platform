@@ -63,11 +63,27 @@ export function isSafeHttpUrl(url) {
   return Boolean(sanitizeHttpUrl(url));
 }
 
+function resolveUploadOrigin() {
+  const envUrl = typeof import.meta !== "undefined" ? import.meta.env?.VITE_API_URL : "";
+  if (envUrl) {
+    try {
+      const parsed = new URL(envUrl);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.origin;
+    } catch {
+      // fall back safely
+    }
+  }
+  return "http://localhost:3000";
+}
+
 export function safeMediaSrc(url, fallback = "/images/hero-auditorium.jpg") {
   if (!url || typeof url !== "string") return fallback;
   const trimmed = url.trim();
   if (trimmed.startsWith("/images/") && !trimmed.includes("..")) {
     return trimmed;
+  }
+  if (trimmed.startsWith("/uploads/") && !trimmed.includes("..")) {
+    return `${resolveUploadOrigin()}${trimmed}`;
   }
   try {
     const parsed = new URL(trimmed);
@@ -77,6 +93,15 @@ export function safeMediaSrc(url, fallback = "/images/hero-auditorium.jpg") {
     }
   } catch {
     return fallback;
+  }
+  return fallback;
+}
+
+export function safeInternalPath(path, fallback = "/") {
+  if (!path || typeof path !== "string") return fallback;
+  const trimmed = path.trim();
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) {
+    return trimmed;
   }
   return fallback;
 }

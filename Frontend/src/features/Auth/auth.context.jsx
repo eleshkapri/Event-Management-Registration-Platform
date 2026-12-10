@@ -1,43 +1,74 @@
-import { useState } from "react";
-import { DEMO_ORG } from "../../services/mockData";
+import { useEffect, useState } from "react";
+import {
+  getMe,
+  loginOrganization,
+  logoutOrganization,
+  registerOrganization,
+} from "./auth.api";
 import { AuthContext } from "./authContext";
 
-const SIGNED_OUT_KEY = "eventcraft_signed_out";
-
 export function AuthProvider({ children }) {
-  const [organization, setOrganization] = useState(() =>
-    sessionStorage.getItem(SIGNED_OUT_KEY) === "1" ? null : DEMO_ORG
-  );
+  const [organization, setOrganization] = useState(null);
+  const [initializing, setInitializing] = useState(true);
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = async ({ email }) => {
+  useEffect(() => {
+    let active = true;
+
+    async function restoreSession() {
+      const hasToken = Boolean(localStorage.getItem("eventcraft_token"));
+      if (!hasToken) {
+        if (active) setInitializing(false);
+        return;
+      }
+
+      try {
+        const data = await getMe();
+        if (active) {
+          setOrganization(data?.organization || null);
+        }
+      } catch {
+        localStorage.removeItem("eventcraft_token");
+        if (active) {
+          setOrganization(null);
+        }
+      } finally {
+        if (active) {
+          setInitializing(false);
+        }
+      }
+    }
+
+    restoreSession();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLogin = async ({ email, password }) => {
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 300));
-    sessionStorage.removeItem(SIGNED_OUT_KEY);
-    setOrganization({
-      ...DEMO_ORG,
-      email: email || DEMO_ORG.email,
-    });
-    setLoading(false);
+    try {
+      const data = await loginOrganization({ email, password });
+      setOrganization(data.organization);
+      return data.organization;
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleRegister = async (formValues) => {
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 350));
-    sessionStorage.removeItem(SIGNED_OUT_KEY);
-    setOrganization({
-      id: `org_${Date.now()}`,
-      name: formValues.name,
-      email: formValues.email,
-      phone: formValues.phone,
-      description: formValues.description,
-      logoUrl: formValues.logoPreviewUrl || "",
-    });
-    setLoading(false);
+    try {
+      const data = await registerOrganization(formValues);
+      setOrganization(data.organization);
+      return data.organization;
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleLogout = async () => {
-    sessionStorage.setItem(SIGNED_OUT_KEY, "1");
+    await logoutOrganization();
     setOrganization(null);
   };
 
@@ -46,6 +77,7 @@ export function AuthProvider({ children }) {
       value={{
         organization,
         setOrganization,
+        initializing,
         loading,
         handleLogin,
         handleRegister,

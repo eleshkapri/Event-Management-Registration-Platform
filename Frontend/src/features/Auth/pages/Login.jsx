@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { ExternalLinkIcon, EyeIcon } from "../../../components/Icons";
 import ThemeToggle from "../../../components/ThemeToggle";
-import { sanitizeText } from "../../../utils/security";
+import { safeInternalPath, sanitizeText } from "../../../utils/security";
 import { trackPointerSpotlight } from "../../../utils/spotlight";
 import { useAuth } from "../hooks/useAuth";
 import "../style/auth.scss";
 
 export default function Login() {
-  const { handleLogin, loading } = useAuth();
+  const { organization, initializing, handleLogin, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -18,7 +18,13 @@ export default function Login() {
   const [error, setError] = useState("");
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [lockedUntil, setLockedUntil] = useState(0);
+
+  const redirectTo = safeInternalPath(location.state?.from, "/");
   const successMessage = location.state?.message;
+
+  if (!initializing && organization) {
+    return <Navigate to={redirectTo} replace />;
+  }
 
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -28,8 +34,9 @@ export default function Login() {
       setError(`Too many failed attempts. Please wait ${waitSec}s before trying again.`);
       return;
     }
+
     setError("");
-    const cleanEmail = sanitizeText(email, 120);
+    const cleanEmail = sanitizeText(email, 120).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError("Please enter a valid organization email address.");
       return;
@@ -38,11 +45,12 @@ export default function Login() {
       setError("Password must be at least 6 characters.");
       return;
     }
+
     try {
       await handleLogin({ email: cleanEmail, password });
       setFailedAttempts(0);
       setLockedUntil(0);
-      navigate("/");
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       const nextFails = failedAttempts + 1;
       setFailedAttempts(nextFails);
@@ -53,12 +61,6 @@ export default function Login() {
         setError(err?.response?.data?.message || "Invalid email or password.");
       }
     }
-  };
-
-  const enterSampleWorkspace = async () => {
-    setError("");
-    await handleLogin({ email: "hello@northstarforum.in" });
-    navigate("/");
   };
 
   return (
@@ -164,15 +166,6 @@ export default function Login() {
             <button type="submit" className="btn btn--primary btn--lg btn--full" disabled={loading}>
               {loading && <span className="spinner" />}
               <span>{loading ? "Signing in..." : "Sign in"}</span>
-            </button>
-
-            <button
-              type="button"
-              className="btn btn--secondary btn--full"
-              disabled={loading}
-              onClick={enterSampleWorkspace}
-            >
-              Continue as Northstar Engineering Forum
             </button>
           </form>
 
