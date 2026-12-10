@@ -1,0 +1,224 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { MongoMemoryServer } = require("mongodb-memory-server");
+const mongoose = require("mongoose");
+const app = require("../src/app");
+const Event = require("../src/models/event.model");
+const Registration = require("../src/models/registration.model");
+const { escapeHtml } = require("../src/services/email.service");
+const { seedDemoOrganization } = require("../src/services/seed.service");
+
+let mongoServer;
+let server;
+let baseUrl;
+
+test.before(async () => {
+  process.env.JWT_SECRET = "test_secret_key_for_module8_registration_verification";
+  process.env.EMAIL_TRANSPORT = "json";
+  mongoServer = await MongoMemoryServer.create({
+    binary: { version: process.env.MONGOMS_VERSION || "7.0.14" },
+  });
+  await mongoose.connect(mongoServer.getUri("eventcraft_module8_test"));
+  await seedDemoOrganization();
+  server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+test.after(async () => {
+  delete process.env.EMAIL_TRANSPORT;
+  await mongoose.disconnect();
+  if (mongoServer) await mongoServer.stop();
+  if (server) await new Promise((resolve) => server.close(resolve));
+});
+
+test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking Guard", async (t) => {
+  let orgAToken = "";
+  let techfestPublic = null;
+
+  await t.test("Load published public TechFest event and authenticate Org A", async () => {
+    const pubRes = await fetch(`${baseUrl}/api/public/events/techfest-2027`);
+    const pubBody = await pubRes.json();
+    assert.equal(pubRes.status, 200);
+    techfestPublic = pubBody.event;
+    assert.equal(techfestPublic.remainingSeats, 76);
+
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "hello@northstarforum.in",
+        password: "Northstar@2027",
+      }),
+    });
+    assert.equal(loginRes.status, 200);
+    orgAToken = (await loginRes.json()).token;
+  });
+
+  await t.test("Rejects draft event registration (400) and invalid dynamic form answers without consuming seats", async () => {
+    const draftRes = await fetch(
+      `${baseUrl}/api/public/events/web-accessibility-workshop-2027/register`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ticketCategoryId: "000000000000000000000001",
+          submittedData: { "Full Name": "Test", "Email Address": "a@b.com", "Phone Number": "+91 98111 22334" },
+        }),
+      }
+    );
+    assert.equal(draftRes.status, 400);
+
+    const invalidFormRes = await fetch(`${baseUrl}/api/public/events/techfest-2027/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ticketCategoryId: techfestPublic.ticketCategories[0].id,
+        submittedData: {
+          "Full Name": "",
+          "Email Address": "not-an-email",
+          "Phone Number": "123",
+          "College / Company": "IIT Delhi",
+          "Current Track": "InvalidTrackOption",
+        },
+      }),
+    });
+    const invalidBody = await invalidFormRes.json();
+    assert.equal(invalidFormRes.status, 400);
+    assert.ok(invalidBody.fieldErrors["Full Name"]);
+    assert.ok(invalidBody.fieldErrors["Email Address"]);
+    assert.ok(invalidBody.fieldErrors["Phone Number"]);
+    assert.ok(invalidBody.fieldErrors["Current Track"]);
+
+    // Verify seats remained untouched at 76
+    const afterInvalid = await fetch(`${baseUrl}/api/public/events/techfest-2027`);
+    assert.equal((await afterInvalid.json()).event.remainingSeats, 76);
+  });
+
+  await t.test("Registers anonymous participant cleanly: saves sanitized DB record, generates PNG QR + ID, decrements seats, updates dashboard, and escapes HTML", async () => {
+    assert.equal(escapeHtml(`<script>alert("x")</script>`), "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
+
+    const regRes = await fetch(`${baseUrl}/api/public/events/techfest-2027/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ticketCategoryId: techfestPublic.ticketCategories[0].id,
+        submittedData: {
+          "Full Name": "<b>Kavya Menon</b>",
+          "Email Address": "KAVYA.MENON@EXAMPLE.IN",
+          "Phone Number": "+91 98765 12340",
+          "College / Company": "IIIT Hyderabad",
+          "Current Track": "Backend / Full-Stack",
+          "Afternoon Session Preference": "Systems & Backend Track",
+          "Topics or Questions for Speakers": "<script>alert(1)</script>How do you test concurrency?",
+        },
+      }),
+    });
+
+    const regBody = await regRes.json();
+    assert.equal(regRes.status, 201);
+    assert.match(regBody.confirmation.registrationId, /^EVT-\d{4}-[A-F0-9]{6}$/);
+    assert.match(regBody.confirmation.qrDataUrl, /^data:image\/png;base64,/);
+    assert.equal(regBody.confirmation.emailSent, true);
+    assert.equal(regBody.confirmation.participantName, "Kavya Menon");
+    assert.equal(regBody.confirmation.participantEmail, "kavya.menon@example.in");
+    assert.equal(regBody.confirmation.ticketCategoryName, "General Admission");
+
+    // Verify DB record sanitized XSS tags
+    const savedDoc = await Registration.findOne({
+      registrationId: regBody.confirmation.registrationId,
+    }).lean();
+    assert.ok(savedDoc);
+    assert.equal(
+      savedDoc.submittedData["Topics or Questions for Speakers"],
+      "alert(1)How do you test concurrency?"
+    );
+
+    // Verify public page seat count decremented (76 -> 75)
+    const afterPub = await fetch(`${baseUrl}/api/public/events/techfest-2027`);
+    const afterPubBody = await afterPub.json();
+    assert.equal(afterPubBody.event.remainingSeats, 75);
+    assert.equal(afterPubBody.event.ticketCategories[0].registeredCount, 85);
+
+    // Verify organizer dashboard updated live (254 -> 255)
+    const dashRes = await fetch(`${baseUrl}/api/dashboard/summary`, {
+      headers: { Authorization: `Bearer ${orgAToken}` },
+    });
+    const dashBody = await dashRes.json();
+    assert.equal(dashRes.status, 200);
+    assert.equal(dashBody.stats.totalRegistrations, 255);
+    assert.equal(dashBody.recentRegistrations[0].registrationId, regBody.confirmation.registrationId);
+  });
+
+  await t.test("Concurrent registrations on 1-seat limit allow strictly 1 and auto-close page as Sold Out", async () => {
+    const createRes = await fetch(`${baseUrl}/api/events`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${orgAToken}`,
+      },
+      body: JSON.stringify({
+        name: "Single Seat Express Demo",
+        description: "One-seat public checkout race test validating automatic sold-out closure.",
+        category: "Workshop",
+        date: "2027-11-05",
+        mode: "online",
+        meetingLink: "https://meet.northstarforum.in/one-seat",
+        contactEmail: "express@northstarforum.in",
+        maxCapacity: 1,
+        registrationStartDate: "2026-01-01T00:00",
+        registrationEndDate: "2027-11-04T23:59",
+        ticketCategories: [{ name: "Solo Pass", description: "1 seat total", quantity: 1 }],
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const soloEvent = (await createRes.json()).event;
+
+    await fetch(`${baseUrl}/api/events/${soloEvent.id}/status`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${orgAToken}`,
+      },
+      body: JSON.stringify({ status: "published" }),
+    });
+
+    const tierId = soloEvent.ticketCategories[0].id;
+    const [r1, r2] = await Promise.all([
+      fetch(`${baseUrl}/api/public/events/${soloEvent.slug}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ticketCategoryId: tierId,
+          submittedData: {
+            "Full Name": "Visitor One",
+            "Email Address": "one@test.in",
+            "Phone Number": "+91 98111 00001",
+          },
+        }),
+      }),
+      fetch(`${baseUrl}/api/public/events/${soloEvent.slug}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ticketCategoryId: tierId,
+          submittedData: {
+            "Full Name": "Visitor Two",
+            "Email Address": "two@test.in",
+            "Phone Number": "+91 98111 00002",
+          },
+        }),
+      }),
+    ]);
+
+    const statuses = [r1.status, r2.status].sort();
+    assert.deepEqual(statuses, [201, 409]);
+
+    const checkSoldOut = await fetch(`${baseUrl}/api/public/events/${soloEvent.slug}`);
+    const soldOutBody = await checkSoldOut.json();
+    assert.equal(soldOutBody.event.remainingSeats, 0);
+    assert.equal(soldOutBody.event.isRegistrationOpen, false);
+    assert.equal(soldOutBody.event.closedReason, "sold_out");
+    assert.equal(await Event.countDocuments({ _id: soloEvent.id, claimedCount: 1 }), 1);
+  });
+});
