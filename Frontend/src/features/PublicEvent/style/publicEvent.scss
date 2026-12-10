@@ -1,8 +1,38 @@
 .public-page-shell {
+  position: relative;
+  isolation: isolate;
   min-height: 100vh;
   background: var(--bg-canvas);
   color: var(--text-primary);
   overflow-x: clip;
+
+  &::before {
+    content: "";
+    position: fixed;
+    inset: -48px;
+    z-index: -2;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, var(--border-strong) 34%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--border-strong) 34%, transparent) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 92% 86% at 50% 42%, #000 58%, transparent 100%);
+    opacity: 0.42;
+    animation: ecGridDrift 32s linear infinite;
+    will-change: transform;
+  }
+
+  &::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(620px circle at 2% 28%, color-mix(in srgb, var(--accent-primary) 13%, transparent), transparent 65%),
+      radial-gradient(660px circle at 98% 72%, color-mix(in srgb, var(--accent-secondary) 13%, transparent), transparent 65%);
+    animation: ecAuraFloat 14s ease-in-out infinite;
+  }
 }
 
 .public-topbar {
@@ -10,9 +40,9 @@
   top: 0;
   z-index: 40;
   background: var(--bg-nav);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-default);
-  padding: 0.75rem 1.5rem;
+  padding: 0.75rem clamp(1rem, 3vw, 2.5rem);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -49,9 +79,17 @@
 }
 
 .public-main {
-  max-width: 1120px;
+  max-width: 1320px;
   margin: 0 auto;
-  padding: 1.5rem 1rem 3.5rem;
+  padding: 1.5rem clamp(0.85rem, 2.5vw, 2rem) 4rem;
+}
+
+@media (min-width: 1380px) {
+  .public-main {
+    border-inline: 1px solid color-mix(in srgb, var(--border-default) 72%, transparent);
+    background: color-mix(in srgb, var(--bg-canvas) 68%, transparent);
+    box-shadow: 0 0 60px color-mix(in srgb, var(--text-primary) 4%, transparent);
+  }
 }
 
 .public-not-found {
@@ -524,6 +562,13 @@
   }
 }
 
+.confirmation-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .confirmation-qr-img {
   width: 124px;
   height: 124px;
@@ -532,6 +577,54 @@
   background: #ffffff;
   padding: 6px;
   display: block;
+}
+
+.qr-mode-switcher {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+}
+
+.qr-mode-btn {
+  border: none;
+  background: transparent;
+  padding: 0.42rem 0.85rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+
+  &:hover:not(.is-active) {
+    color: var(--text-primary);
+  }
+
+  &.is-active {
+    background: var(--bg-surface);
+    color: var(--accent-primary);
+    box-shadow: var(--shadow-xs);
+  }
+}
+
+.qr-mode-tag {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--accent-secondary);
+  background: color-mix(in srgb, var(--accent-secondary) 12%, transparent);
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+}
+
+.qr-mode-caption {
+  font-size: 0.76rem;
+  color: var(--text-muted);
 }
 
 .confirmation-actions {
@@ -553,8 +646,11 @@
 }
 
 @media print {
+  .public-page-shell::before,
+  .public-page-shell::after,
   .public-topbar,
   .public-back-top,
+  .qr-mode-switcher,
   .confirmation-actions {
     display: none !important;
   }

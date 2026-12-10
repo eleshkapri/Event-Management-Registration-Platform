@@ -119,10 +119,29 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
     assert.equal(regRes.status, 201);
     assert.match(regBody.confirmation.registrationId, /^EVT-\d{4}-[A-F0-9]{6}$/);
     assert.match(regBody.confirmation.qrDataUrl, /^data:image\/png;base64,/);
+    assert.match(regBody.confirmation.eventQrDataUrl, /^data:image\/png;base64,/);
+    assert.match(regBody.confirmation.notepadQrDataUrl, /^data:image\/png;base64,/);
+    assert.ok(regBody.confirmation.ticketUrl.endsWith(`/ticket/${regBody.confirmation.registrationId}`));
+    assert.ok(regBody.confirmation.eventUrl.endsWith("/event/techfest-2027"));
+    assert.ok(regBody.confirmation.notepadSummary.includes(regBody.confirmation.registrationId));
     assert.equal(regBody.confirmation.emailSent, true);
     assert.equal(regBody.confirmation.participantName, "Kavya Menon");
     assert.equal(regBody.confirmation.participantEmail, "kavya.menon@example.in");
     assert.equal(regBody.confirmation.ticketCategoryName, "General Admission");
+
+    // Verify public /api/public/tickets/:registrationId scan destination endpoint
+    const ticketRes = await fetch(
+      `${baseUrl}/api/public/tickets/${regBody.confirmation.registrationId}`
+    );
+    const ticketBody = await ticketRes.json();
+    assert.equal(ticketRes.status, 200);
+    assert.equal(ticketBody.ticket.registrationId, regBody.confirmation.registrationId);
+    assert.equal(ticketBody.ticket.participantEmail, undefined);
+    assert.equal(ticketBody.ticket.participantEmailHint, "k****@example.in");
+    assert.equal(ticketBody.ticket.event.slug, "techfest-2027");
+
+    const badTicket = await fetch(`${baseUrl}/api/public/tickets/INVALID_ID`);
+    assert.equal(badTicket.status, 400);
 
     // Verify DB record sanitized XSS tags
     const savedDoc = await Registration.findOne({

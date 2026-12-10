@@ -1,6 +1,9 @@
 const { Router } = require("express");
 const { getPublicEventBySlugController } = require("../controllers/publicEvent.controller");
-const { registerParticipantController } = require("../controllers/registration.controller");
+const {
+  getPublicTicketPassController,
+  registerParticipantController,
+} = require("../controllers/registration.controller");
 
 const REG_WINDOW_MS = 60 * 1000;
 const REG_MAX_ATTEMPTS = 40;
@@ -28,5 +31,6 @@ const publicRouter = Router();
 
 publicRouter.get("/events/:slug", getPublicEventBySlugController);
 publicRouter.post("/events/:slug/register", registrationRateLimiter, registerParticipantController);
+publicRouter.get("/tickets/:registrationId", getPublicTicketPassController);
 
 module.exports = publicRouter;

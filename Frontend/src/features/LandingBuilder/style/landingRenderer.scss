@@ -11,7 +11,9 @@
   background: var(--lp-surface);
   color: var(--lp-ink);
   font-family: var(--lp-font);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--lp-border);
+  box-shadow: var(--shadow-md);
   overflow-x: clip;
   container-type: inline-size;
 
@@ -35,6 +37,9 @@
   position: relative;
   padding: clamp(2rem, 5vw, 3.75rem) clamp(1.25rem, 4vw, 3rem);
   overflow: hidden;
+  background-image:
+    radial-gradient(620px circle at 96% 8%, color-mix(in srgb, var(--lp-accent) 11%, transparent), transparent 62%),
+    radial-gradient(520px circle at 6% 90%, color-mix(in srgb, var(--accent-secondary) 8%, transparent), transparent 60%);
 
   &--editorial {
     display: flex;

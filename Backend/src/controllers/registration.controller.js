@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const Event = require("../models/event.model");
 const Registration = require("../models/registration.model");
 const { sendRegistrationConfirmationEmail } = require("../services/email.service");
-const { generateTicketQrAssets } = require("../services/qr.service");
+const { generateTicketQrAssets, resolveClientOrigin } = require("../services/qr.service");
 const {
   releaseTicketSeatAtomically,
   reserveTicketSeatAtomically,
@@ -11,10 +11,19 @@ const {
 const { sanitizeText } = require("../utils/security");
 const { validateDynamicSubmission } = require("../validators/form.validator");
 
+const REG_ID_RE = /^EVT-\d{4}-[A-F0-9]{4,10}$/i;
+
 function generateRegistrationCode() {
   const year = new Date().getFullYear();
   const hex = crypto.randomBytes(3).toString("hex").toUpperCase();
   return `EVT-${year}-${hex}`;
+}
+
+function maskEmailAddress(email) {
+  const clean = String(email || "").trim().toLowerCase();
+  const atIdx = clean.indexOf("@");
+  if (atIdx <= 1) return clean ? `***${clean.slice(Math.max(0, atIdx))}` : "";
+  return `${clean[0]}${"*".repeat(Math.min(4, atIdx - 1))}${clean.slice(atIdx)}`;
 }
 
 async function createRegistrationDocumentWithRetry(docPayload) {
@@ -81,7 +90,6 @@ async function registerParticipantController(req, res) {
       });
     }
 
-    // Ensure non-empty participant identity even when forms use custom field labels
     let fallbackName = validation.participantName;
     let fallbackEmail = validation.participantEmail;
     let fallbackPhone = validation.participantPhone;
@@ -131,9 +139,12 @@ async function registerParticipantController(req, res) {
     });
     reservedSeat = null;
 
-    const { qrDataUrl, qrPngBuffer } = await generateTicketQrAssets({
+    const qrAssets = await generateTicketQrAssets({
       registrationId: registrationDoc.registrationId,
-      eventSlug: event.slug,
+      event,
+      participantName: registrationDoc.participantName,
+      ticketCategoryName: registrationDoc.ticketCategoryName,
+      clientUrl: resolveClientOrigin(req.headers.origin),
     });
 
     const emailResult = await Promise.race([
@@ -143,7 +154,7 @@ async function registerParticipantController(req, res) {
         event,
         registrationId: registrationDoc.registrationId,
         ticketCategoryName: reservation.tier.name,
-        qrPngBuffer,
+        qrPngBuffer: qrAssets.qrPngBuffer,
       }),
       new Promise((resolve) =>
         setTimeout(() => resolve({ sent: false, messageId: "", previewUrl: "" }), 4500)
@@ -165,7 +176,12 @@ async function registerParticipantController(req, res) {
         submittedData: registrationDoc.submittedData,
         status: registrationDoc.status,
         createdAt: registrationDoc.createdAt,
-        qrDataUrl,
+        ticketUrl: qrAssets.ticketUrl,
+        eventUrl: qrAssets.eventUrl,
+        notepadSummary: qrAssets.notepadSummary,
+        qrDataUrl: qrAssets.qrDataUrl,
+        eventQrDataUrl: qrAssets.eventQrDataUrl,
+        notepadQrDataUrl: qrAssets.notepadQrDataUrl,
         emailSent: Boolean(emailResult.sent),
         emailPreviewUrl: emailResult.previewUrl || "",
         event: {
@@ -191,4 +207,64 @@ async function registerParticipantController(req, res) {
   }
 }
 
-module.exports = { registerParticipantController };
+async function getPublicTicketPassController(req, res) {
+  try {
+    const cleanId = String(req.params.registrationId || "").trim().toUpperCase();
+    if (!REG_ID_RE.test(cleanId)) {
+      return res.status(400).json({ message: "Invalid ticket Registration ID format." });
+    }
+
+    const reg = await Registration.findOne({ registrationId: cleanId })
+      .populate("eventId", "slug name date startTime endTime mode venue meetingLink bannerUrl category organizerDetails status")
+      .lean();
+
+    if (!reg || !reg.eventId || reg.eventId.status === "takedown") {
+      return res.status(404).json({ message: "Ticket pass could not be found." });
+    }
+
+    const ev = reg.eventId;
+    const qrAssets = await generateTicketQrAssets({
+      registrationId: reg.registrationId,
+      event: ev,
+      participantName: reg.participantName,
+      ticketCategoryName: reg.ticketCategoryName,
+      clientUrl: resolveClientOrigin(req.headers.origin),
+    });
+
+    return res.status(200).json({
+      ticket: {
+        registrationId: reg.registrationId,
+        participantName: reg.participantName,
+        participantEmailHint: maskEmailAddress(reg.participantEmail),
+        ticketCategoryName: reg.ticketCategoryName,
+        status: reg.status,
+        createdAt: reg.createdAt,
+        ticketUrl: qrAssets.ticketUrl,
+        eventUrl: qrAssets.eventUrl,
+        notepadSummary: qrAssets.notepadSummary,
+        qrDataUrl: qrAssets.qrDataUrl,
+        eventQrDataUrl: qrAssets.eventQrDataUrl,
+        notepadQrDataUrl: qrAssets.notepadQrDataUrl,
+        event: {
+          id: String(ev._id),
+          slug: ev.slug,
+          name: ev.name,
+          category: ev.category,
+          date: ev.date,
+          startTime: ev.startTime,
+          endTime: ev.endTime,
+          mode: ev.mode,
+          venue: ev.venue,
+          meetingLink: ev.status === "published" ? ev.meetingLink : "",
+          bannerUrl: ev.bannerUrl,
+          organizerDetails: ev.organizerDetails,
+          status: ev.status,
+        },
+      },
+    });
+  } catch {
+    return res.status(500).json({ message: "Could not load ticket verification pass." });
+  }
+}
+
+module.exports = { registerParticipantController, getPublicTicketPassController };

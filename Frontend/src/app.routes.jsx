@@ -6,6 +6,7 @@ import DashboardPage from "./features/Dashboard/pages/DashboardPage";
 import CreateEventPage from "./features/Events/pages/CreateEventPage";
 import EventManagePage from "./features/Events/pages/EventManagePage";
 import PublicEventPage from "./features/PublicEvent/pages/PublicEventPage";
+import TicketPassPage from "./features/PublicEvent/pages/TicketPassPage";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <Login /> },
@@ -35,5 +36,6 @@ export const router = createBrowserRouter([
     ),
   },
   { path: "/event/:slug", element: <PublicEventPage /> },
+  { path: "/ticket/:registrationId", element: <TicketPassPage /> },
   { path: "*", element: <Navigate to="/" replace /> },
 ]);

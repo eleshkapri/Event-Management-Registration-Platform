@@ -9,3 +9,8 @@ export async function registerForPublicEvent(slug, payload) {
   const { data } = await api.post(`/api/public/events/${encodeURIComponent(slug)}/register`, payload);
   return data;
 }
+
+export async function getPublicTicketPass(registrationId) {
+  const { data } = await api.get(`/api/public/tickets/${encodeURIComponent(registrationId)}`);
+  return data;
+}

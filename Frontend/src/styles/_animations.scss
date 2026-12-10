@@ -103,6 +103,27 @@
   }
 }
 
+@keyframes ecGridDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(48px, 48px, 0);
+  }
+}
+
+@keyframes ecAuraFloat {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(0, -14px, 0) scale(1.04);
+  }
+}
+
 .anim-enter {
   animation: ecFadeSlideUp 0.6s var(--ease-spring) backwards;
   animation-delay: var(--stagger, 0ms);
@@ -226,7 +247,9 @@
     transform: none !important;
   }
 
-  .auth-showcase__bg {
+  .auth-showcase__bg,
+  .public-page-shell::before,
+  .public-page-shell::after {
     animation: none !important;
   }
 
