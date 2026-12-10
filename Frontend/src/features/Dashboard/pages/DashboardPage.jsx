@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
   CalendarIcon,
@@ -12,40 +12,76 @@ import OrgShell from "../../../components/OrgShell";
 import { usePlatform } from "../../../context/platformContext";
 import { useCountUp, useScrollReveal } from "../../../hooks/useMotion";
 import { formatEventDate, formatTimeRange } from "../../../utils/format";
+import { safeMediaSrc } from "../../../utils/security";
 import { resetPointerSpotlight, trackPointerSpotlight } from "../../../utils/spotlight";
+import { getDashboardSummary } from "../dashboard.api";
 import "../style/dashboard.scss";
 
 export default function DashboardPage() {
-  const { events, registrations, showToast } = usePlatform();
+  const { showToast } = usePlatform();
   const [filterTab, setFilterTab] = useState("upcoming");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [summary, setSummary] = useState({
+    stats: { totalEvents: 0, activeEvents: 0, totalRegistrations: 0 },
+    events: [],
+    recentRegistrations: [],
+  });
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  useEffect(() => {
+    let active = true;
 
-  const stats = useMemo(() => {
-    const totalEvents = events.length;
-    const activeEvents = events.filter((e) => e.status === "published").length;
-    const totalRegs = events.reduce(
-      (sum, ev) => sum + ev.ticketCategories.reduce((s, t) => s + t.registeredCount, 0),
-      0
-    );
-    return { totalEvents, activeEvents, totalRegs };
-  }, [events]);
+    async function fetchSummary() {
+      try {
+        const data = await getDashboardSummary();
+        if (!active) return;
+        setSummary({
+          stats: data?.stats || { totalEvents: 0, activeEvents: 0, totalRegistrations: 0 },
+          events: Array.isArray(data?.events) ? data.events : [],
+          recentRegistrations: Array.isArray(data?.recentRegistrations) ? data.recentRegistrations : [],
+        });
+      } catch (err) {
+        if (!active) return;
+        setError(err?.response?.data?.message || "Failed to load organization dashboard.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
 
-  const animEvents = useCountUp(stats.totalEvents);
-  const animActive = useCountUp(stats.activeEvents);
-  const animRegs = useCountUp(stats.totalRegs);
+    fetchSummary();
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  const handleRetry = () => {
+    setError("");
+    setLoading(true);
+    setRefreshKey((k) => k + 1);
+  };
+
+  const animEvents = useCountUp(summary.stats.totalEvents);
+  const animActive = useCountUp(summary.stats.activeEvents);
+  const animRegs = useCountUp(summary.stats.totalRegistrations);
 
   const filteredEvents = useMemo(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
     if (filterTab === "upcoming") {
-      return events.filter((e) => e.date >= todayStr && e.status !== "closed");
+      return summary.events.filter(
+        (e) => e.isUpcoming ?? (e.date >= todayStr && e.status !== "closed" && e.status !== "cancelled")
+      );
     }
     if (filterTab === "past") {
-      return events.filter((e) => e.date < todayStr || e.status === "closed");
+      return summary.events.filter(
+        (e) =>
+          !(e.isUpcoming ?? (e.date >= todayStr && e.status !== "closed" && e.status !== "cancelled"))
+      );
     }
-    return events;
-  }, [events, filterTab, todayStr]);
+    return summary.events;
+  }, [summary.events, filterTab]);
 
-  useScrollReveal(`${filterTab}-${filteredEvents.length}-${registrations.length}`);
+  useScrollReveal(`${loading}-${filterTab}-${filteredEvents.length}-${summary.recentRegistrations.length}`);
 
   const copyPublicLink = async (slug) => {
     const url = `${window.location.origin}/event/${slug}`;
@@ -70,54 +106,81 @@ export default function DashboardPage() {
     >
       {/* KPI Cards */}
       <section className="dash-kpis" aria-label="Organization metrics">
-        <article
-          className="card card--interactive spotlight-card tilt-card kpi-card anim-enter"
-          style={{ "--stagger": "0ms" }}
-          onMouseMove={trackPointerSpotlight}
-          onMouseLeave={resetPointerSpotlight}
-        >
-          <div>
-            <p className="kpi-card__label">Total Events Created</p>
-            <p className="kpi-card__value">{animEvents}</p>
-            <p className="kpi-card__sub">Across draft, live, and archived events</p>
-          </div>
-          <div className="kpi-card__icon kpi-card__icon--neutral">
-            <CalendarIcon />
-          </div>
-        </article>
+        {loading ? (
+          [0, 1, 2].map((idx) => (
+            <article key={idx} className="card kpi-card kpi-card--skeleton" aria-hidden="true">
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+                <div className="skeleton-line" style={{ width: "55%" }} />
+                <div className="skeleton-line" style={{ width: "36%", height: "1.8rem" }} />
+                <div className="skeleton-line" style={{ width: "78%" }} />
+              </div>
+              <div className="skeleton-line" style={{ width: 40, height: 40, borderRadius: "0.75rem" }} />
+            </article>
+          ))
+        ) : (
+          <>
+            <article
+              className="card card--interactive spotlight-card tilt-card kpi-card anim-enter"
+              style={{ "--stagger": "0ms" }}
+              onMouseMove={trackPointerSpotlight}
+              onMouseLeave={resetPointerSpotlight}
+            >
+              <div>
+                <p className="kpi-card__label">Total Events Created</p>
+                <p className="kpi-card__value">{animEvents}</p>
+                <p className="kpi-card__sub">Across draft, live, and archived events</p>
+              </div>
+              <div className="kpi-card__icon kpi-card__icon--neutral">
+                <CalendarIcon />
+              </div>
+            </article>
 
-        <article
-          className="card card--interactive spotlight-card tilt-card kpi-card anim-enter"
-          style={{ "--stagger": "80ms" }}
-          onMouseMove={trackPointerSpotlight}
-          onMouseLeave={resetPointerSpotlight}
-        >
-          <div>
-            <p className="kpi-card__label">Total Active Events</p>
-            <p className="kpi-card__value">{animActive}</p>
-            <p className="kpi-card__sub">Published and accepting registrations</p>
-          </div>
-          <div className="kpi-card__icon kpi-card__icon--teal">
-            <TicketIcon />
-          </div>
-        </article>
+            <article
+              className="card card--interactive spotlight-card tilt-card kpi-card anim-enter"
+              style={{ "--stagger": "80ms" }}
+              onMouseMove={trackPointerSpotlight}
+              onMouseLeave={resetPointerSpotlight}
+            >
+              <div>
+                <p className="kpi-card__label">Total Active Events</p>
+                <p className="kpi-card__value">{animActive}</p>
+                <p className="kpi-card__sub">Published and accepting registrations</p>
+              </div>
+              <div className="kpi-card__icon kpi-card__icon--teal">
+                <TicketIcon />
+              </div>
+            </article>
 
-        <article
-          className="card card--interactive spotlight-card tilt-card kpi-card anim-enter"
-          style={{ "--stagger": "160ms" }}
-          onMouseMove={trackPointerSpotlight}
-          onMouseLeave={resetPointerSpotlight}
-        >
-          <div>
-            <p className="kpi-card__label">Total Registrations</p>
-            <p className="kpi-card__value">{animRegs}</p>
-            <p className="kpi-card__sub">Confirmed attendees across all tiers</p>
-          </div>
-          <div className="kpi-card__icon">
-            <UsersIcon />
-          </div>
-        </article>
+            <article
+              className="card card--interactive spotlight-card tilt-card kpi-card anim-enter"
+              style={{ "--stagger": "160ms" }}
+              onMouseMove={trackPointerSpotlight}
+              onMouseLeave={resetPointerSpotlight}
+            >
+              <div>
+                <p className="kpi-card__label">Total Registrations</p>
+                <p className="kpi-card__value">{animRegs}</p>
+                <p className="kpi-card__sub">Confirmed attendees across all tiers</p>
+              </div>
+              <div className="kpi-card__icon">
+                <UsersIcon />
+              </div>
+            </article>
+          </>
+        )}
       </section>
+
+      {error && !loading && (
+        <div className="card dash-error-banner" role="alert">
+          <div>
+            <strong>Could not load dashboard metrics</strong>
+            <p>{error}</p>
+          </div>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={handleRetry}>
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className="dash-grid">
         {/* Events List */}
@@ -144,15 +207,34 @@ export default function DashboardPage() {
                 className={filterTab === "all" ? "is-active" : ""}
                 onClick={() => setFilterTab("all")}
               >
-                All ({events.length})
+                All ({summary.events.length})
               </button>
             </div>
           </div>
 
-          {filteredEvents.length === 0 ? (
+          {loading ? (
+            <div className="event-cards-list" aria-hidden="true">
+              {[0, 1].map((idx) => (
+                <article key={idx} className="card event-row-card event-row-card--skeleton">
+                  <div className="event-row-card__media skeleton-line" style={{ height: "100%", borderRadius: 0 }} />
+                  <div className="event-row-card__body">
+                    <div className="skeleton-line" style={{ width: "68%", height: "1.1rem" }} />
+                    <div className="skeleton-line" style={{ width: "84%" }} />
+                    <div className="skeleton-line" style={{ width: "45%" }} />
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : filteredEvents.length === 0 ? (
             <div className="card empty-state">
-              <h3>No events in this view</h3>
-              <p>Create a new event to design its landing page, dynamic form, and free ticket tiers.</p>
+              <h3>
+                {summary.events.length === 0 ? "No events created yet" : "No events in this view"}
+              </h3>
+              <p>
+                {summary.events.length === 0
+                  ? "Launch your first event to customize its landing page, dynamic form, and complimentary ticket categories."
+                  : "Switch filter tabs or create a new upcoming event."}
+              </p>
               <Link to="/events/new" className="btn btn--primary btn--sm">
                 <PlusIcon />
                 <span>Create New Event</span>
@@ -161,8 +243,12 @@ export default function DashboardPage() {
           ) : (
             <div className="event-cards-list">
               {filteredEvents.map((ev, idx) => {
-                const claimed = ev.ticketCategories.reduce((s, t) => s + t.registeredCount, 0);
-                const pct = ev.maxCapacity ? Math.min(100, Math.round((claimed / ev.maxCapacity) * 100)) : 0;
+                const claimed =
+                  ev.claimedSeats ??
+                  (ev.ticketCategories || []).reduce((s, t) => s + (t.registeredCount || 0), 0);
+                const pct = ev.maxCapacity
+                  ? Math.min(100, Math.round((claimed / ev.maxCapacity) * 100))
+                  : 0;
 
                 return (
                   <article
@@ -173,7 +259,7 @@ export default function DashboardPage() {
                     onMouseMove={trackPointerSpotlight}
                   >
                     <div className="event-row-card__media">
-                      <img src={ev.bannerUrl || "/images/hero-auditorium.jpg"} alt={ev.name} />
+                      <img src={safeMediaSrc(ev.bannerUrl, "/images/hero-auditorium.jpg")} alt={ev.name} />
                     </div>
 
                     <div className="event-row-card__body">
@@ -185,7 +271,7 @@ export default function DashboardPage() {
                               {formatEventDate(ev.date, { short: true })} &bull;{" "}
                               {formatTimeRange(ev.startTime, ev.endTime)}
                             </span>
-                            <span>{ev.mode === "online" ? "Online Stream" : ev.venue}</span>
+                            <span>{ev.mode === "online" ? "Online Stream" : ev.venue || "Venue TBA"}</span>
                             <span className="badge badge--neutral">{ev.category}</span>
                           </div>
                         </div>
@@ -208,7 +294,11 @@ export default function DashboardPage() {
                       </div>
 
                       <div className="event-row-card__actions">
-                        <Link to={`/events/${ev.id}/manage`} className="btn btn--primary btn--sm">
+                        <Link
+                          to={`/events/${ev.id}/manage`}
+                          state={{ fallbackSlug: ev.slug }}
+                          className="btn btn--primary btn--sm"
+                        >
                           Manage &amp; Builder
                         </Link>
                         <Link to={`/event/${ev.slug}`} className="btn btn--secondary btn--sm">
@@ -240,23 +330,39 @@ export default function DashboardPage() {
         >
           <div className="dash-section-head" style={{ marginBottom: 0 }}>
             <h2>Recent Registrations</h2>
-            <span className="badge badge--teal">{registrations.length} latest</span>
+            <span className="badge badge--teal">{summary.recentRegistrations.length} latest</span>
           </div>
 
-          <div className="recent-panel__list">
-            {registrations.slice(0, 6).map((reg) => (
-              <div key={reg.id} className="recent-reg-item">
-                <div className="recent-reg-item__top">
-                  <strong>{reg.participantName}</strong>
-                  <span className="badge badge--brand">{reg.ticketCategoryName}</span>
+          {loading ? (
+            <div className="recent-panel__list" aria-hidden="true">
+              {[0, 1, 2].map((idx) => (
+                <div key={idx} className="recent-reg-item">
+                  <div className="skeleton-line" style={{ width: "65%" }} />
+                  <div className="skeleton-line" style={{ width: "85%" }} />
                 </div>
-                <div className="recent-reg-item__meta">
-                  <span>{reg.eventName}</span>
-                  <span className="mono">{reg.registrationId}</span>
+              ))}
+            </div>
+          ) : summary.recentRegistrations.length === 0 ? (
+            <div className="recent-empty">
+              <p>No attendee registrations yet.</p>
+              <span>Publish an event and share its public link to see incoming passes here.</span>
+            </div>
+          ) : (
+            <div className="recent-panel__list">
+              {summary.recentRegistrations.slice(0, 6).map((reg) => (
+                <div key={reg.id} className="recent-reg-item">
+                  <div className="recent-reg-item__top">
+                    <strong>{reg.participantName}</strong>
+                    <span className="badge badge--brand">{reg.ticketCategoryName}</span>
+                  </div>
+                  <div className="recent-reg-item__meta">
+                    <span>{reg.eventName}</span>
+                    <span className="mono">{reg.registrationId}</span>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </aside>
       </div>
     </OrgShell>

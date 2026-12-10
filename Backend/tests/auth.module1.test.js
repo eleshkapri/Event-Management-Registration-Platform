@@ -41,11 +41,12 @@ test("Module 1 Auth API & Security Verification", async (t) => {
   let issuedToken = "";
   let cookieHeader = "";
 
-  await t.test("GET /api/health returns security headers and module-1-auth stage", async () => {
+  await t.test("GET /api/health returns security headers and active module stage", async () => {
     const res = await fetch(`${baseUrl}/api/health`);
     const body = await res.json();
     assert.equal(res.status, 200);
-    assert.equal(body.stage, "module-1-auth");
+    assert.equal(body.status, "ok");
+    assert.match(body.stage, /^module-\d+-/);
     assert.equal(res.headers.get("x-powered-by"), null);
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");
     assert.equal(res.headers.get("x-frame-options"), "DENY");

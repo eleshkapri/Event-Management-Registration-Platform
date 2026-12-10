@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   BuildingIcon,
   CheckCircleIcon,
@@ -37,13 +37,14 @@ const TABS = [
 
 export default function EventManagePage() {
   const { eventId } = useParams();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { getEventById, registrations, updateEventStatus, deleteEvent, showToast } = usePlatform();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const event = getEventById(eventId);
+  const event = getEventById(eventId) || getEventById(location.state?.fallbackSlug);
   const activeTab = searchParams.get("tab") || "builder";
 
   if (!event) {
