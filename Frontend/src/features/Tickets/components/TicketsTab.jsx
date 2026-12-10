@@ -1,70 +1,190 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PlusIcon, TrashIcon } from "../../../components/Icons";
 import { usePlatform } from "../../../context/platformContext";
 import { trackPointerSpotlight } from "../../../utils/spotlight";
+import { saveEventTickets } from "../../Events/event.api";
 import "../style/tickets.scss";
 
-export default function TicketsTab({ event }) {
-  const { updateTicketSettings, showToast } = usePlatform();
+function getWindowBadge(eventStatus, regStart, regEnd, remainingEventSeats) {
+  const now = new Date();
+  const start = regStart ? new Date(regStart) : null;
+  const end = regEnd ? new Date(regEnd) : null;
+
+  if (eventStatus !== "published") {
+    return { tone: "neutral", label: `Event is ${eventStatus || "draft"}` };
+  }
+  if (start && !Number.isNaN(start.getTime()) && now < start) {
+    return { tone: "amber", label: "Scheduled (not yet open)" };
+  }
+  if (end && !Number.isNaN(end.getTime()) && now > end) {
+    return { tone: "danger", label: "Registration window ended" };
+  }
+  if (remainingEventSeats <= 0) {
+    return { tone: "danger", label: "Event capacity full (0 left)" };
+  }
+  return { tone: "teal", label: `Registration open • ${remainingEventSeats} seats left` };
+}
+
+export default function TicketsTab({ event, onEventUpdated }) {
+  const { showToast } = usePlatform();
   const [maxCapacity, setMaxCapacity] = useState(event.maxCapacity || 200);
   const [regStart, setRegStart] = useState(event.registrationStartDate || "");
   const [regEnd, setRegEnd] = useState(event.registrationEndDate || "");
-  const [categories, setCategories] = useState(event.ticketCategories || []);
+  const [categories, setCategories] = useState(() =>
+    Array.isArray(event.ticketCategories) ? event.ticketCategories : []
+  );
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   const totalTierSeats = categories.reduce((s, c) => s + Number(c.quantity || 0), 0);
   const totalRegistered = categories.reduce((s, c) => s + Number(c.registeredCount || 0), 0);
+  const remainingEventSeats = Math.max(0, Number(maxCapacity || 0) - totalRegistered);
+
+  const statusPill = useMemo(
+    () => getWindowBadge(event.status, regStart, regEnd, remainingEventSeats),
+    [event.status, regStart, regEnd, remainingEventSeats]
+  );
 
   const addCategory = () => {
     setCategories((prev) => [
       ...prev,
       {
         id: `tkt_${Date.now()}`,
-        name: "New Pass",
+        name: `Pass Tier ${prev.length + 1}`,
         description: "Complimentary admission pass",
         quantity: 50,
         registeredCount: 0,
       },
     ]);
+    setHasUnsavedChanges(true);
+    setError("");
   };
 
   const updateCategory = (id, patch) => {
     setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+    setHasUnsavedChanges(true);
+    setError("");
   };
 
-  const saveSettings = (e) => {
+  const removeCategory = (id) => {
+    setCategories((prev) => prev.filter((x) => x.id !== id));
+    setHasUnsavedChanges(true);
+    setError("");
+  };
+
+  const saveSettings = async (e) => {
     e.preventDefault();
-    updateTicketSettings(event.id, {
-      ticketCategories: categories,
-      maxCapacity,
-      registrationStartDate: regStart,
-      registrationEndDate: regEnd,
-    });
-    showToast("Ticket categories & capacity limits updated!");
+    setError("");
+
+    const cap = Number(maxCapacity);
+    if (!Number.isFinite(cap) || cap < 1) {
+      setError("Maximum event capacity must be at least 1 seat.");
+      return;
+    }
+    if (cap < totalRegistered) {
+      setError(`Maximum event capacity (${cap}) cannot be lower than the ${totalRegistered} seats already claimed.`);
+      return;
+    }
+    if (regStart && regEnd && new Date(regEnd) <= new Date(regStart)) {
+      setError("Registration closing date/time must be after the opening date/time.");
+      return;
+    }
+
+    const seenNames = new Set();
+    for (const cat of categories) {
+      const cleanName = String(cat.name || "").trim();
+      if (cleanName.length < 2) {
+        setError("Every ticket category name must be at least 2 characters.");
+        return;
+      }
+      if (seenNames.has(cleanName.toLowerCase())) {
+        setError(`Duplicate category name "${cleanName}". Each tier name must be unique.`);
+        return;
+      }
+      seenNames.add(cleanName.toLowerCase());
+
+      const qty = Number(cat.quantity);
+      const claimed = Number(cat.registeredCount || 0);
+      if (!Number.isFinite(qty) || qty < 1) {
+        setError(`"${cleanName}" must allow at least 1 seat.`);
+        return;
+      }
+      if (qty < claimed) {
+        setError(`"${cleanName}" limit cannot be lower than ${claimed} claimed registrations.`);
+        return;
+      }
+    }
+
+    setSaving(true);
+    try {
+      const res = await saveEventTickets(event.id, {
+        maxCapacity: cap,
+        registrationStartDate: regStart,
+        registrationEndDate: regEnd,
+        ticketCategories: categories.map((cat) => ({
+          id: String(cat.id || ""),
+          name: String(cat.name || "").trim(),
+          description: String(cat.description || "").trim(),
+          quantity: Number(cat.quantity),
+        })),
+      });
+
+      setMaxCapacity(res.event.maxCapacity);
+      setRegStart(res.event.registrationStartDate || "");
+      setRegEnd(res.event.registrationEndDate || "");
+      setCategories(res.event.ticketCategories || []);
+      setHasUnsavedChanges(false);
+      onEventUpdated?.(res.event);
+      showToast("Ticket categories & capacity limits saved.");
+    } catch (err) {
+      const msg = err?.response?.data?.message || "Could not save ticket settings.";
+      setError(msg);
+      showToast(msg, "danger");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <form className="tickets-grid" onSubmit={saveSettings}>
-      <section className="card" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
-        <div>
-          <h2 style={{ fontSize: "1.08rem" }}>Capacity &amp; Window</h2>
-          <p className="field-hint">
-            All registrations are complimentary. Registration closes automatically when capacity reaches zero or the closing deadline passes.
-          </p>
+    <form className="tickets-grid" onSubmit={saveSettings} noValidate>
+      <section className="card tickets-panel">
+        <div className="tickets-panel__head">
+          <h2>Capacity &amp; Registration Window</h2>
+          <span className={`tickets-window-pill tickets-window-pill--${statusPill.tone}`}>
+            {statusPill.label}
+          </span>
         </div>
+
+        <p className="field-hint">
+          All registrations are complimentary. Submissions stop automatically when tier or event capacity reaches zero or the end date passes.
+        </p>
+
+        {error && (
+          <div className="details-error-banner" role="alert">
+            {error}
+          </div>
+        )}
 
         <div className="field-group">
           <label htmlFor="tkt-max-cap">Maximum Event Registration Limit</label>
           <input
             id="tkt-max-cap"
             type="number"
-            min={totalRegistered}
+            min={Math.max(1, totalRegistered)}
+            max={50000}
             className="input"
             value={maxCapacity}
-            onChange={(e) => setMaxCapacity(Number(e.target.value))}
+            onChange={(e) => {
+              setMaxCapacity(Number(e.target.value));
+              setHasUnsavedChanges(true);
+              setError("");
+            }}
           />
           <span className="field-hint">
-            Currently claimed: <strong>{totalRegistered}</strong> &bull; Tier allocation sum:{" "}
-            <strong>{totalTierSeats}</strong>
+            Claimed: <strong>{totalRegistered}</strong> &bull; Tier allocation sum:{" "}
+            <strong>{totalTierSeats}</strong> &bull; Remaining event seats:{" "}
+            <strong>{remainingEventSeats}</strong>
           </span>
         </div>
 
@@ -75,7 +195,11 @@ export default function TicketsTab({ event }) {
             type="datetime-local"
             className="input"
             value={regStart}
-            onChange={(e) => setRegStart(e.target.value)}
+            onChange={(e) => {
+              setRegStart(e.target.value);
+              setHasUnsavedChanges(true);
+              setError("");
+            }}
           />
         </div>
 
@@ -86,19 +210,30 @@ export default function TicketsTab({ event }) {
             type="datetime-local"
             className="input"
             value={regEnd}
-            onChange={(e) => setRegEnd(e.target.value)}
+            onChange={(e) => {
+              setRegEnd(e.target.value);
+              setHasUnsavedChanges(true);
+              setError("");
+            }}
           />
         </div>
 
-        <button type="submit" className="btn btn--primary btn--full">
-          Save Capacity &amp; Categories
-        </button>
+        <div className="builder-save-bar">
+          <div className="builder-save-meta">
+            <span className={`builder-save-badge ${hasUnsavedChanges ? "is-dirty" : ""}`}>
+              {hasUnsavedChanges ? "Unsaved changes" : "Saved in database"}
+            </span>
+          </div>
+          <button type="submit" className="btn btn--primary btn--full" disabled={saving}>
+            {saving ? "Saving Settings..." : "Save Capacity & Categories"}
+          </button>
+        </div>
       </section>
 
-      <section className="card" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "0.95rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+      <section className="card tickets-panel">
+        <div className="tickets-categories-head">
           <div>
-            <h2 style={{ fontSize: "1.08rem" }}>Complimentary Ticket Categories ({categories.length})</h2>
+            <h2>Complimentary Ticket Categories ({categories.length})</h2>
             <p className="field-hint">Create distinct pass categories such as General Admission, Student Pass, or VIP Guest.</p>
           </div>
           <button type="button" className="btn btn--secondary btn--sm" onClick={addCategory}>
@@ -108,8 +243,11 @@ export default function TicketsTab({ event }) {
         </div>
 
         {categories.map((cat) => {
-          const pct = cat.quantity ? Math.min(100, Math.round((cat.registeredCount / cat.quantity) * 100)) : 0;
-          const remaining = Math.max(0, cat.quantity - cat.registeredCount);
+          const claimed = Number(cat.registeredCount || 0);
+          const qty = Number(cat.quantity || 0);
+          const pct = qty ? Math.min(100, Math.round((claimed / qty) * 100)) : 0;
+          const tierRemaining = Math.max(0, qty - claimed);
+          const effectiveRemaining = Math.min(remainingEventSeats, tierRemaining);
 
           return (
             <article
@@ -123,6 +261,7 @@ export default function TicketsTab({ event }) {
                   <input
                     className="input"
                     value={cat.name}
+                    maxLength={80}
                     onChange={(e) => updateCategory(cat.id, { name: e.target.value })}
                   />
                 </div>
@@ -130,7 +269,8 @@ export default function TicketsTab({ event }) {
                   <label>Seat Limit</label>
                   <input
                     type="number"
-                    min={cat.registeredCount || 1}
+                    min={Math.max(1, claimed)}
+                    max={50000}
                     className="input"
                     value={cat.quantity}
                     onChange={(e) => updateCategory(cat.id, { quantity: Number(e.target.value) })}
@@ -139,9 +279,10 @@ export default function TicketsTab({ event }) {
                 <button
                   type="button"
                   className="btn btn--ghost btn--icon"
-                  disabled={categories.length === 1 || cat.registeredCount > 0}
-                  title={cat.registeredCount > 0 ? "Categories with confirmed registrations cannot be deleted" : "Delete category"}
-                  onClick={() => setCategories((p) => p.filter((x) => x.id !== cat.id))}
+                  disabled={categories.length === 1 || claimed > 0}
+                  title={claimed > 0 ? "Categories with confirmed registrations cannot be deleted" : "Delete category"}
+                  aria-label={`Delete ${cat.name}`}
+                  onClick={() => removeCategory(cat.id)}
                 >
                   <TrashIcon />
                 </button>
@@ -152,6 +293,7 @@ export default function TicketsTab({ event }) {
                 <input
                   className="input"
                   value={cat.description || ""}
+                  maxLength={260}
                   onChange={(e) => updateCategory(cat.id, { description: e.target.value })}
                   placeholder="Who is this pass for?"
                 />
@@ -159,8 +301,8 @@ export default function TicketsTab({ event }) {
 
               <div className="ticket-tier-card__meter">
                 <div className="labels">
-                  <span>{cat.registeredCount} claimed</span>
-                  <strong>{remaining} remaining</strong>
+                  <span>{claimed} claimed</span>
+                  <strong>{effectiveRemaining} remaining</strong>
                 </div>
                 <div className="bar">
                   <span style={{ width: `${pct}%` }} />

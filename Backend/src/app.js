@@ -68,7 +68,7 @@ app.use(
 app.use("/api", apiRateLimiter);
 
 app.get("/api/health", (_req, res) => {
-  res.status(200).json({ status: "ok", stage: "module-5-form-builder" });
+  res.status(200).json({ status: "ok", stage: "module-6-tickets" });
 });
 
 app.use("/api/auth", authRouter);

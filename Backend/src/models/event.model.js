@@ -126,6 +126,11 @@ const eventSchema = new mongoose.Schema(
       min: 1,
       default: 150,
     },
+    claimedCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     landingPageConfig: {
       type: mongoose.Schema.Types.Mixed,
       default: {},

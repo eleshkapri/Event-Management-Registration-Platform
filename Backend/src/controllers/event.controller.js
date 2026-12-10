@@ -3,6 +3,7 @@ const Registration = require("../models/registration.model");
 const TicketCategory = require("../models/ticketCategory.model");
 const { deleteUploadedFile } = require("../middlewares/upload.middleware");
 const { generateUniqueEventSlug } = require("../services/slug.service");
+const { evaluateRegistrationAvailability } = require("../services/ticket.service");
 const { createEventSchema, updateEventSchema } = require("../validators/event.validator");
 
 function buildStarterLandingConfig(data) {
@@ -72,23 +73,18 @@ async function serializeEventWithCategories(eventDoc) {
     .sort({ order: 1 })
     .lean();
 
-  const serializedTiers = categories.map((tier) => ({
-    id: String(tier._id),
-    name: tier.name,
-    description: tier.description,
-    quantity: tier.quantity,
-    registeredCount: tier.registeredCount,
-  }));
-
-  const claimedSeats = serializedTiers.reduce((sum, t) => sum + (Number(t.registeredCount) || 0), 0);
+  const availability = evaluateRegistrationAvailability(eventDoc, categories);
   const raw = eventDoc.toJSON ? eventDoc.toJSON() : { ...eventDoc, id: String(eventDoc._id) };
   delete raw._id;
   delete raw.__v;
 
   return {
     ...raw,
-    claimedSeats,
-    ticketCategories: serializedTiers,
+    claimedSeats: availability.totalClaimed,
+    remainingSeats: availability.remainingSeats,
+    isRegistrationOpen: availability.isRegistrationOpen,
+    closedReason: availability.closedReason,
+    ticketCategories: availability.categories,
   };
 }
 

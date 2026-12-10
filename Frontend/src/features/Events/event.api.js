@@ -46,6 +46,11 @@ export async function saveEventFormFields(eventId, formFields) {
   return data;
 }
 
+export async function saveEventTickets(eventId, payload) {
+  const { data } = await api.put(`/api/events/${eventId}/tickets`, payload);
+  return data;
+}
+
 export async function deleteEventById(eventId) {
   const { data } = await api.delete(`/api/events/${eventId}`);
   return data;

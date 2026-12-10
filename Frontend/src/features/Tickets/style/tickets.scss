@@ -5,6 +5,66 @@
   align-items: start;
 }
 
+.tickets-panel {
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+  min-width: 0;
+
+  &__head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+
+    h2 {
+      font-size: 1.08rem;
+    }
+  }
+}
+
+.tickets-categories-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+
+  h2 {
+    font-size: 1.08rem;
+  }
+}
+
+.tickets-window-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+
+  &--teal {
+    background: color-mix(in srgb, var(--accent-secondary) 13%, transparent);
+    color: var(--accent-secondary);
+  }
+
+  &--amber {
+    background: color-mix(in srgb, #b45309 13%, transparent);
+    color: #b45309;
+  }
+
+  &--danger {
+    background: color-mix(in srgb, #b91c1c 13%, transparent);
+    color: #b91c1c;
+  }
+
+  &--neutral {
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+  }
+}
+
 .ticket-tier-card {
   position: relative;
   padding: 1.05rem 1.15rem;
@@ -86,6 +146,10 @@
 }
 
 @media (max-width: 600px) {
+  .tickets-panel {
+    padding: 0.9rem;
+  }
+
   .ticket-tier-card__top {
     grid-template-columns: 1fr;
   }

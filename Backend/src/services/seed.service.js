@@ -180,9 +180,18 @@ async function seedNorthstarPortfolio(orgId) {
         existingTechfest.markModified("formFields");
         dirty = true;
       }
+      if (!existingTechfest.claimedCount) {
+        existingTechfest.claimedCount = 174;
+        dirty = true;
+      }
       if (dirty) {
         await existingTechfest.save();
       }
+    }
+    const existingBootcamp = await Event.findOne({ organizationId: orgId, slug: "mongodb-api-bootcamp-2026" });
+    if (existingBootcamp && !existingBootcamp.claimedCount) {
+      existingBootcamp.claimedCount = 80;
+      await existingBootcamp.save();
     }
     return;
   }
@@ -209,6 +218,7 @@ async function seedNorthstarPortfolio(orgId) {
     registrationStartDate: "2026-12-01T00:00",
     registrationEndDate: "2027-02-17T23:59",
     maxCapacity: 250,
+    claimedCount: 174,
     landingPageConfig: {
       templateId: "editorial-warm",
       themeColorId: "coral",
@@ -275,6 +285,7 @@ async function seedNorthstarPortfolio(orgId) {
     registrationStartDate: "2026-09-01T00:00",
     registrationEndDate: "2026-10-13T18:00",
     maxCapacity: 80,
+    claimedCount: 80,
     landingPageConfig: { templateId: "editorial-warm", themeColorId: "ocean", fontId: "jakarta", sections: [] },
     formFields: [
       { id: "fld_cb_name", label: "Full Name", type: "short_text", required: true, placeholder: "", options: [] },

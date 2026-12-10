@@ -281,7 +281,9 @@ export default function EventManagePage() {
         {activeTab === "form" && (
           <FormBuilderTab key={event.id} event={event} onEventUpdated={setEvent} />
         )}
-        {activeTab === "tickets" && <TicketsTab event={event} />}
+        {activeTab === "tickets" && (
+          <TicketsTab key={event.id} event={event} onEventUpdated={setEvent} />
+        )}
         {activeTab === "participants" && <ParticipantsTab event={event} />}
         {activeTab === "details" && (
           <EventDetailsTab key={event.id} event={event} onEventUpdated={setEvent} />
