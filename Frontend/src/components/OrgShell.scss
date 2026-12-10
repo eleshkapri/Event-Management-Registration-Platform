@@ -252,11 +252,19 @@
     position: fixed;
     left: 0;
     top: 0;
-    transform: translateX(-100%);
+    max-width: calc(100vw - 40px);
+    transform: translateX(-105%);
+    visibility: hidden;
+    pointer-events: none;
     box-shadow: var(--shadow-lg);
+    transition:
+      transform 0.25s var(--ease-spring),
+      visibility 0.25s ease;
 
     &.is-open {
       transform: translateX(0);
+      visibility: visible;
+      pointer-events: auto;
     }
   }
 

@@ -1,47 +1,56 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { CheckCircleIcon, PlusIcon, TrashIcon, UploadCloudIcon } from "../../../components/Icons";
+import { CheckCircleIcon, PlusIcon, TrashIcon } from "../../../components/Icons";
 import OrgShell from "../../../components/OrgShell";
 import { usePlatform } from "../../../context/platformContext";
-import { isSafeHttpUrl, safeMediaSrc, validateImageWithSignature } from "../../../utils/security";
+import { isSafeHttpUrl } from "../../../utils/security";
 import { trackPointerSpotlight } from "../../../utils/spotlight";
+import { useAuth } from "../../Auth/hooks/useAuth";
+import GalleryMediaUploader from "../components/GalleryMediaUploader";
+import { createEventRequest } from "../event.api";
 import "../style/events.scss";
 
 export default function CreateEventPage() {
-  const { createEvent, showToast } = usePlatform();
+  const { organization } = useAuth();
+  const { showToast } = usePlatform();
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1);
   const [errors, setErrors] = useState({});
-  const [form, setForm] = useState({
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const [form, setForm] = useState(() => ({
     name: "",
     category: "Tech Conference",
     description: "",
-    date: "2027-03-20",
+    date: "2027-04-18",
     startTime: "10:00",
     endTime: "17:00",
     mode: "offline",
     venue: "",
     meetingLink: "",
-    organizerDetails: "Northstar Engineering Forum",
-    contactEmail: "hello@northstarforum.in",
-    contactPhone: "+91 98114 52980",
+    organizerDetails: organization?.name || "",
+    contactEmail: organization?.email || "",
+    contactPhone: organization?.phone || "",
     bannerUrl: "/images/hero-auditorium.jpg",
     logoUrl: "",
+    galleryImages: [],
     promoVideoUrl: "",
     maxCapacity: 200,
-    registrationStartDate: "2026-12-10T09:00",
-    registrationEndDate: "2027-03-19T23:59",
-  });
+    registrationStartDate: new Date().toISOString().slice(0, 16),
+    registrationEndDate: "2027-04-17T23:59",
+  }));
 
   const [tickets, setTickets] = useState([
-    { id: "tkt_init_1", name: "General Admission", description: "Standard entry pass", quantity: 140, registeredCount: 0 },
-    { id: "tkt_init_2", name: "Student Pass", description: "College ID pass", quantity: 60, registeredCount: 0 },
+    { id: "tkt_init_1", name: "General Admission", description: "Standard entry pass", quantity: 140 },
+    { id: "tkt_init_2", name: "Student Pass", description: "College ID pass", quantity: 60 },
   ]);
 
   const setField = (key, val) => {
     setForm((p) => ({ ...p, [key]: val }));
     setErrors((p) => ({ ...p, [key]: "" }));
+    setSubmitError("");
   };
 
   const validateStep1 = () => {
@@ -50,30 +59,75 @@ export default function CreateEventPage() {
     if (form.description.trim().length < 15) next.description = "Please provide an event summary of at least 15 characters.";
     if (!form.date) next.date = "Please choose an event date.";
     if (form.mode !== "online" && !form.venue.trim()) next.venue = "Venue address is required for in-person and hybrid events.";
-    if (form.mode !== "offline" && !isSafeHttpUrl(form.meetingLink)) next.meetingLink = "Please enter a valid http:// or https:// meeting URL.";
-    if (form.mode !== "offline" && !form.meetingLink.trim()) next.meetingLink = "Meeting link is required for online and hybrid events.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail)) next.contactEmail = "Please provide a valid contact email address.";
+    if (form.mode !== "offline" && !form.meetingLink.trim()) {
+      next.meetingLink = "Meeting link is required for online and hybrid events.";
+    } else if (form.mode !== "offline" && !isSafeHttpUrl(form.meetingLink)) {
+      next.meetingLink = "Please enter a valid http:// or https:// meeting URL.";
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail.trim())) {
+      next.contactEmail = "Please provide a valid contact email address.";
+    }
     setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const validateStep2 = () => {
+    const next = {};
+    if (form.promoVideoUrl.trim() && !isSafeHttpUrl(form.promoVideoUrl)) {
+      next.promoVideoUrl = "Promotional video URL must start with http:// or https://.";
+    }
+    setErrors((p) => ({ ...p, ...next }));
     return Object.keys(next).length === 0;
   };
 
   const handleNext = () => {
     if (step === 1 && !validateStep1()) return;
+    if (step === 2 && !validateStep2()) return;
     setStep((s) => Math.min(3, s + 1));
   };
 
-  const handleCreate = (e) => {
+  const handleCreate = async (e) => {
     e.preventDefault();
+    setSubmitError("");
+
+    if (!validateStep1() || !validateStep2()) {
+      setStep(1);
+      return;
+    }
+
     if (form.maxCapacity < 1) {
-      showToast("Maximum capacity must be at least 1 seat.", "danger");
+      setSubmitError("Maximum capacity must be at least 1 seat.");
       return;
     }
     if (form.registrationStartDate && form.registrationEndDate && form.registrationEndDate < form.registrationStartDate) {
-      showToast("Registration close date must be after the opening date.", "danger");
+      setSubmitError("Registration close date must be after the opening date.");
       return;
     }
-    const created = createEvent({ ...form, ticketCategories: tickets });
-    navigate(`/events/${created.id}/manage?tab=builder`);
+    if (tickets.some((t) => t.name.trim().length < 2 || Number(t.quantity) < 1)) {
+      setSubmitError("Every ticket category needs a valid name (2+ chars) and at least 1 seat.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        ...form,
+        ticketCategories: tickets.map((t) => ({
+          name: t.name.trim(),
+          description: t.description?.trim() || "",
+          quantity: Number(t.quantity) || 1,
+        })),
+      };
+      const res = await createEventRequest(payload);
+      showToast(`Created "${res.event.name}" draft.`);
+      navigate(`/events/${res.event.id}/manage?tab=details`);
+    } catch (err) {
+      const msg = err?.response?.data?.message || "Could not create event. Please review your details and retry.";
+      setSubmitError(msg);
+      showToast(msg, "danger");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -110,6 +164,12 @@ export default function CreateEventPage() {
           onMouseMove={trackPointerSpotlight}
           noValidate
         >
+          {submitError && (
+            <div className="details-error-banner" role="alert" style={{ marginBottom: "1rem" }}>
+              {submitError}
+            </div>
+          )}
+
           {step === 1 && (
             <div key="step-1" className="wizard-grid anim-fade">
               <div className="field-group span-2">
@@ -136,6 +196,7 @@ export default function CreateEventPage() {
                   <option>Workshop</option>
                   <option>Hackathon</option>
                   <option>Meetup</option>
+                  <option>Bootcamp</option>
                   <option>Cultural / Fest</option>
                 </select>
               </div>
@@ -171,10 +232,11 @@ export default function CreateEventPage() {
                 <input
                   id="ev-date"
                   type="date"
-                  className="input"
+                  className={`input ${errors.date ? "is-invalid" : ""}`}
                   value={form.date}
                   onChange={(e) => setField("date", e.target.value)}
                 />
+                {errors.date && <span className="field-error">{errors.date}</span>}
               </div>
 
               <div className="wizard-time-pair">
@@ -264,77 +326,15 @@ export default function CreateEventPage() {
 
           {step === 2 && (
             <div key="step-2" className="wizard-grid anim-fade">
-              <div className="field-group span-2">
-                <span className="field-label">Event Banner Image</span>
-                <label className="dropzone-box">
-                  <img
-                    src={safeMediaSrc(form.bannerUrl, "/images/hero-auditorium.jpg")}
-                    alt="Banner preview"
-                    className="dropzone-box__preview"
-                  />
-                  <span style={{ fontSize: "0.84rem", fontWeight: 600 }}>
-                    <UploadCloudIcon style={{ width: 16, height: 16, verticalAlign: "middle" }} /> Upload custom banner (PNG, JPG, WebP up to 3MB)
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    hidden
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      const check = await validateImageWithSignature(f, 3);
-                      if (!check.valid) {
-                        showToast(check.error, "danger");
-                        e.target.value = "";
-                        return;
-                      }
-                      if (form.bannerUrl.startsWith("blob:")) URL.revokeObjectURL(form.bannerUrl);
-                      setField("bannerUrl", URL.createObjectURL(f));
-                    }}
-                  />
-                </label>
-              </div>
-
-              <div className="field-group">
-                <span className="field-label">Event Logo</span>
-                <label className="dropzone-box">
-                  {form.logoUrl ? (
-                    <img src={safeMediaSrc(form.logoUrl, "")} alt="Event logo" className="dropzone-box__avatar" />
-                  ) : (
-                    <UploadCloudIcon />
-                  )}
-                  <span style={{ fontSize: "0.82rem", fontWeight: 600 }}>Upload event emblem</span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    hidden
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      const check = await validateImageWithSignature(f, 3);
-                      if (!check.valid) {
-                        showToast(check.error, "danger");
-                        e.target.value = "";
-                        return;
-                      }
-                      if (form.logoUrl.startsWith("blob:")) URL.revokeObjectURL(form.logoUrl);
-                      setField("logoUrl", URL.createObjectURL(f));
-                    }}
-                  />
-                </label>
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="ev-video">Promotional Video Link</label>
-                <input
-                  id="ev-video"
-                  className="input"
-                  placeholder="https://youtube.com/watch?v=..."
-                  value={form.promoVideoUrl}
-                  onChange={(e) => setField("promoVideoUrl", e.target.value)}
-                />
-                <span className="field-hint">Optional teaser video URL featured on your published event page.</span>
-              </div>
+              <GalleryMediaUploader
+                bannerUrl={form.bannerUrl}
+                logoUrl={form.logoUrl}
+                galleryImages={form.galleryImages}
+                promoVideoUrl={form.promoVideoUrl}
+                videoError={errors.promoVideoUrl}
+                onFieldChange={setField}
+                onToast={showToast}
+              />
             </div>
           )}
 
@@ -346,6 +346,7 @@ export default function CreateEventPage() {
                   <input
                     id="ev-cap"
                     type="number"
+                    min={1}
                     className="input"
                     value={form.maxCapacity}
                     onChange={(e) => setField("maxCapacity", Number(e.target.value))}
@@ -371,7 +372,7 @@ export default function CreateEventPage() {
                   onClick={() =>
                     setTickets((p) => [
                       ...p,
-                      { id: `tkt_${Date.now()}`, name: "VIP Pass", description: "Priority access", quantity: 30, registeredCount: 0 },
+                      { id: `tkt_${Date.now()}`, name: "VIP Pass", description: "Priority access", quantity: 30 },
                     ])
                   }
                 >
@@ -392,6 +393,7 @@ export default function CreateEventPage() {
                   <input
                     className="input"
                     type="number"
+                    min={1}
                     value={t.quantity}
                     placeholder="Seats"
                     onChange={(e) =>
@@ -426,8 +428,13 @@ export default function CreateEventPage() {
                 Continue
               </button>
             ) : (
-              <button key="wizard-submit-btn" type="submit" className="btn btn--primary">
-                Create Event &amp; Open Builder
+              <button
+                key="wizard-submit-btn"
+                type="submit"
+                className="btn btn--primary"
+                disabled={submitting}
+              >
+                {submitting ? "Creating Event..." : "Create Event & Open Workspace"}
               </button>
             )}
           </div>

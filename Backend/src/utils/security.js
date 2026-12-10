@@ -65,6 +65,32 @@ function detectImageExtension(buffer) {
   return null;
 }
 
+function sanitizeHttpUrl(url) {
+  const raw = String(url || "").trim();
+  if (!raw || raw.length > 1024 || /[\r\n\t]/.test(raw)) return "";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+    if (parsed.username || parsed.password) return "";
+    return parsed.href;
+  } catch {
+    return "";
+  }
+}
+
+function sanitizeMediaPath(url, fallback = "") {
+  if (!url || typeof url !== "string") return fallback;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 1024 || trimmed.includes("\\") || trimmed.includes("..")) {
+    return fallback;
+  }
+  if (trimmed.startsWith("/images/") || trimmed.startsWith("/uploads/")) {
+    return trimmed;
+  }
+  const safeExternal = sanitizeHttpUrl(trimmed);
+  return safeExternal || fallback;
+}
+
 function getJwtSecret() {
   const secret = process.env.JWT_SECRET;
   if (secret && !secret.startsWith("replace_with")) {
@@ -83,5 +109,7 @@ module.exports = {
   sanitizeText,
   sanitizeMongoObject,
   detectImageExtension,
+  sanitizeHttpUrl,
+  sanitizeMediaPath,
   getJwtSecret,
 };

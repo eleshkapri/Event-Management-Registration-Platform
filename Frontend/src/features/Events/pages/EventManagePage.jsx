@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   BuildingIcon,
   CheckCircleIcon,
@@ -24,6 +24,7 @@ import TicketsTab from "../../Tickets/components/TicketsTab";
 import AnalyticsOverviewTab from "../components/AnalyticsOverviewTab";
 import EventDetailsTab from "../components/EventDetailsTab";
 import ParticipantsTab from "../components/ParticipantsTab";
+import { deleteEventById, getEventDetails, listOrgEvents } from "../event.api";
 import "../style/events.scss";
 
 const TABS = [
@@ -37,24 +38,93 @@ const TABS = [
 
 export default function EventManagePage() {
   const { eventId } = useParams();
-  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { getEventById, registrations, updateEventStatus, deleteEvent, showToast } = usePlatform();
+  const { registrations, updateEventStatus, showToast } = usePlatform();
+
+  const [event, setEvent] = useState(null);
+  const [loadedKey, setLoadedKey] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [errorStatus, setErrorStatus] = useState(0);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const event = getEventById(eventId) || getEventById(location.state?.fallbackSlug);
+  const loading = loadedKey !== eventId;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadWorkspace() {
+      try {
+        if (eventId === "latest") {
+          const listRes = await listOrgEvents();
+          if (cancelled) return;
+          const preferred =
+            listRes.events?.find((e) => e.status === "published") || listRes.events?.[0] || null;
+          if (!preferred) {
+            setEvent(null);
+            setErrorStatus(404);
+            setLoadError("No events created yet in your organization.");
+          } else {
+            setEvent(preferred);
+            setErrorStatus(0);
+            setLoadError("");
+          }
+          return;
+        }
+
+        const res = await getEventDetails(eventId);
+        if (cancelled) return;
+        setEvent(res.event);
+        setErrorStatus(0);
+        setLoadError("");
+      } catch (err) {
+        if (cancelled) return;
+        const status = err?.response?.status || 500;
+        setErrorStatus(status);
+        setLoadError(
+          err?.response?.data?.message ||
+            (status === 403
+              ? "You do not have permission to access this event."
+              : "This event could not be found.")
+        );
+        setEvent(null);
+      } finally {
+        if (!cancelled) setLoadedKey(eventId);
+      }
+    }
+
+    loadWorkspace();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId]);
+
   const activeTab = searchParams.get("tab") || "builder";
+
+  if (loading) {
+    return (
+      <OrgShell title="Loading Event Workspace..." subtitle="Fetching your event configuration securely.">
+        <div className="card event-row-card--skeleton" style={{ height: 140, marginBottom: "1rem" }} />
+        <div className="card event-row-card--skeleton" style={{ height: 320 }} />
+      </OrgShell>
+    );
+  }
 
   if (!event) {
     return (
-      <OrgShell title="Event Not Found">
-        <div className="card empty-state">
-          <h3>This event could not be found</h3>
-          <Link to="/" className="btn btn--primary btn--sm">
-            Return to Dashboard
-          </Link>
+      <OrgShell title={errorStatus === 403 ? "Access Denied" : "Event Not Found"}>
+        <div className="card empty-state" style={{ padding: "2.5rem", textAlign: "center" }}>
+          <h3>{loadError || "This event could not be found"}</h3>
+          <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", marginTop: "1rem" }}>
+            <Link to="/" className="btn btn--secondary btn--sm">
+              Return to Dashboard
+            </Link>
+            <Link to="/events/new" className="btn btn--primary btn--sm">
+              + Create Event
+            </Link>
+          </div>
         </div>
       </OrgShell>
     );
@@ -62,7 +132,7 @@ export default function EventManagePage() {
 
   const cal = getCalendarParts(event.date);
   const totalClaimed = (event.ticketCategories || []).reduce(
-    (sum, t) => sum + (t.registeredCount || 0),
+    (sum, t) => sum + (Number(t.registeredCount) || 0),
     0
   );
   const participantCount = registrations.filter((r) => r.eventId === event.id).length || totalClaimed;
@@ -77,6 +147,19 @@ export default function EventManagePage() {
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 1800);
     showToast("Public registration link copied to clipboard.");
+  };
+
+  const handleConfirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteEventById(event.id);
+      showToast(`Deleted "${event.name}".`);
+      navigate("/");
+    } catch (err) {
+      showToast(err?.response?.data?.message || "Could not delete event.", "danger");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -196,7 +279,9 @@ export default function EventManagePage() {
         {activeTab === "form" && <FormBuilderTab event={event} />}
         {activeTab === "tickets" && <TicketsTab event={event} />}
         {activeTab === "participants" && <ParticipantsTab event={event} />}
-        {activeTab === "details" && <EventDetailsTab event={event} />}
+        {activeTab === "details" && (
+          <EventDetailsTab key={event.id} event={event} onEventUpdated={setEvent} />
+        )}
       </div>
 
       {confirmDeleteOpen && (
@@ -208,6 +293,7 @@ export default function EventManagePage() {
                 type="button"
                 className="btn btn--ghost btn--sm"
                 onClick={() => setConfirmDeleteOpen(false)}
+                disabled={deleting}
               >
                 Cancel
               </button>
@@ -222,18 +308,17 @@ export default function EventManagePage() {
                   type="button"
                   className="btn btn--secondary btn--sm"
                   onClick={() => setConfirmDeleteOpen(false)}
+                  disabled={deleting}
                 >
                   Keep Event
                 </button>
                 <button
                   type="button"
                   className="btn btn--danger btn--sm"
-                  onClick={() => {
-                    deleteEvent(event.id);
-                    navigate("/");
-                  }}
+                  onClick={handleConfirmDelete}
+                  disabled={deleting}
                 >
-                  Yes, Delete Event
+                  {deleting ? "Deleting..." : "Yes, Delete Event"}
                 </button>
               </div>
             </div>

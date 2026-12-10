@@ -1,0 +1,42 @@
+import api from "../../services/api";
+
+export async function uploadMediaImage(file) {
+  const formData = new FormData();
+  formData.append("image", file);
+  const { data } = await api.post("/api/uploads", formData);
+  return data;
+}
+
+export async function uploadMediaGallery(files) {
+  const formData = new FormData();
+  for (const file of files) {
+    formData.append("images", file);
+  }
+  const { data } = await api.post("/api/uploads", formData);
+  return data;
+}
+
+export async function listOrgEvents() {
+  const { data } = await api.get("/api/events");
+  return data;
+}
+
+export async function createEventRequest(payload) {
+  const { data } = await api.post("/api/events", payload);
+  return data;
+}
+
+export async function getEventDetails(eventId) {
+  const { data } = await api.get(`/api/events/${eventId}`);
+  return data;
+}
+
+export async function updateEventDetails(eventId, payload) {
+  const { data } = await api.patch(`/api/events/${eventId}`, payload);
+  return data;
+}
+
+export async function deleteEventById(eventId) {
+  const { data } = await api.delete(`/api/events/${eventId}`);
+  return data;
+}

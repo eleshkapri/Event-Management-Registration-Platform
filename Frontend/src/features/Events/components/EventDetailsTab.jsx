@@ -1,35 +1,75 @@
 import { useState } from "react";
-import { UploadCloudIcon } from "../../../components/Icons";
 import { usePlatform } from "../../../context/platformContext";
-import { isSafeHttpUrl, safeMediaSrc, validateImageUpload } from "../../../utils/security";
+import { isSafeHttpUrl } from "../../../utils/security";
 import { trackPointerSpotlight } from "../../../utils/spotlight";
+import { updateEventDetails } from "../event.api";
+import GalleryMediaUploader from "./GalleryMediaUploader";
 
-export default function EventDetailsTab({ event }) {
-  const { updateEvent, showToast } = usePlatform();
+export default function EventDetailsTab({ event, onEventUpdated }) {
+  const { showToast } = usePlatform();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [form, setForm] = useState({
-    name: event.name,
-    category: event.category,
-    description: event.description,
-    date: event.date,
-    startTime: event.startTime,
-    endTime: event.endTime,
-    mode: event.mode,
+    name: event.name || "",
+    category: event.category || "",
+    description: event.description || "",
+    date: event.date || "",
+    startTime: event.startTime || "09:00",
+    endTime: event.endTime || "17:00",
+    mode: event.mode || "offline",
     venue: event.venue || "",
     meetingLink: event.meetingLink || "",
     organizerDetails: event.organizerDetails || "",
     contactEmail: event.contactEmail || "",
     contactPhone: event.contactPhone || "",
+    bannerUrl: event.bannerUrl || "/images/hero-auditorium.jpg",
+    logoUrl: event.logoUrl || "",
+    galleryImages: Array.isArray(event.galleryImages) ? event.galleryImages : [],
     promoVideoUrl: event.promoVideoUrl || "",
   });
 
-  const handleSave = (e) => {
+  const setField = (key, value) => {
+    setForm((p) => ({ ...p, [key]: value }));
+    setError("");
+  };
+
+  const handleSave = async (e) => {
     e.preventDefault();
-    if (!isSafeHttpUrl(form.meetingLink) || !isSafeHttpUrl(form.promoVideoUrl)) {
-      showToast("URLs must start with http:// or https://", "danger");
+    setError("");
+
+    if (form.name.trim().length < 3) {
+      setError("Event name must be at least 3 characters.");
       return;
     }
-    updateEvent(event.id, form);
-    showToast("Event details updated.");
+    if (form.description.trim().length < 15) {
+      setError("Event description must be at least 15 characters.");
+      return;
+    }
+    if (form.mode !== "online" && !form.venue.trim()) {
+      setError("Venue address is required for in-person and hybrid events.");
+      return;
+    }
+    if (form.mode !== "offline" && (!form.meetingLink.trim() || !isSafeHttpUrl(form.meetingLink))) {
+      setError("A valid http:// or https:// meeting URL is required for online and hybrid events.");
+      return;
+    }
+    if (!isSafeHttpUrl(form.promoVideoUrl)) {
+      setError("Promotional video URL must start with http:// or https://.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await updateEventDetails(event.id, form);
+      onEventUpdated?.(res.event);
+      showToast("Event details & media saved.");
+    } catch (err) {
+      const msg = err?.response?.data?.message || "Could not update event details.";
+      setError(msg);
+      showToast(msg, "danger");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -37,32 +77,42 @@ export default function EventDetailsTab({ event }) {
       className="card spotlight-card wizard-card"
       onSubmit={handleSave}
       onMouseMove={trackPointerSpotlight}
+      noValidate
     >
+      {error && (
+        <div className="details-error-banner" role="alert" style={{ marginBottom: "1rem" }}>
+          {error}
+        </div>
+      )}
+
       <div className="wizard-grid">
         <div className="field-group span-2">
-          <label>Event Name</label>
+          <label htmlFor="det-name">Event Name</label>
           <input
+            id="det-name"
             className="input"
             value={form.name}
-            onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+            onChange={(e) => setField("name", e.target.value)}
           />
         </div>
 
         <div className="field-group">
-          <label>Category</label>
+          <label htmlFor="det-cat">Category</label>
           <input
+            id="det-cat"
             className="input"
             value={form.category}
-            onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
+            onChange={(e) => setField("category", e.target.value)}
           />
         </div>
 
         <div className="field-group">
-          <label>Format</label>
+          <label htmlFor="det-mode">Format</label>
           <select
+            id="det-mode"
             className="select"
             value={form.mode}
-            onChange={(e) => setForm((p) => ({ ...p, mode: e.target.value }))}
+            onChange={(e) => setField("mode", e.target.value)}
           >
             <option value="offline">Offline</option>
             <option value="online">Online</option>
@@ -71,130 +121,117 @@ export default function EventDetailsTab({ event }) {
         </div>
 
         <div className="field-group span-2">
-          <label>Description</label>
+          <label htmlFor="det-desc">Description</label>
           <textarea
+            id="det-desc"
             className="textarea"
             value={form.description}
-            onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+            onChange={(e) => setField("description", e.target.value)}
           />
         </div>
 
         <div className="field-group">
-          <label>Date</label>
+          <label htmlFor="det-date">Date</label>
           <input
+            id="det-date"
             type="date"
             className="input"
             value={form.date}
-            onChange={(e) => setForm((p) => ({ ...p, date: e.target.value }))}
+            onChange={(e) => setField("date", e.target.value)}
           />
         </div>
 
         <div className="wizard-time-pair">
           <div className="field-group">
-            <label>Start Time</label>
+            <label htmlFor="det-start">Start Time</label>
             <input
+              id="det-start"
               type="time"
               className="input"
               value={form.startTime}
-              onChange={(e) => setForm((p) => ({ ...p, startTime: e.target.value }))}
+              onChange={(e) => setField("startTime", e.target.value)}
             />
           </div>
           <div className="field-group">
-            <label>End Time</label>
+            <label htmlFor="det-end">End Time</label>
             <input
+              id="det-end"
               type="time"
               className="input"
               value={form.endTime}
-              onChange={(e) => setForm((p) => ({ ...p, endTime: e.target.value }))}
+              onChange={(e) => setField("endTime", e.target.value)}
             />
           </div>
         </div>
 
-        <div className="field-group span-2">
-          <label>{form.mode === "online" ? "Meeting Link" : "Venue / Location"}</label>
-          <input
-            className="input"
-            value={form.mode === "online" ? form.meetingLink : form.venue}
-            onChange={(e) =>
-              setForm((p) =>
-                form.mode === "online"
-                  ? { ...p, meetingLink: e.target.value }
-                  : { ...p, venue: e.target.value }
-              )
-            }
-          />
-        </div>
+        {form.mode !== "online" && (
+          <div className="field-group span-2">
+            <label htmlFor="det-venue">Venue / Location</label>
+            <input
+              id="det-venue"
+              className="input"
+              value={form.venue}
+              onChange={(e) => setField("venue", e.target.value)}
+            />
+          </div>
+        )}
+
+        {form.mode !== "offline" && (
+          <div className="field-group span-2">
+            <label htmlFor="det-link">Meeting Link</label>
+            <input
+              id="det-link"
+              className="input"
+              value={form.meetingLink}
+              onChange={(e) => setField("meetingLink", e.target.value)}
+            />
+          </div>
+        )}
 
         <div className="field-group">
-          <label>Organizer Details</label>
+          <label htmlFor="det-org">Organizer Details</label>
           <input
+            id="det-org"
             className="input"
             value={form.organizerDetails}
-            onChange={(e) => setForm((p) => ({ ...p, organizerDetails: e.target.value }))}
+            onChange={(e) => setField("organizerDetails", e.target.value)}
           />
         </div>
 
         <div className="field-group">
-          <label>Contact Email</label>
+          <label htmlFor="det-email">Contact Email</label>
           <input
+            id="det-email"
+            type="email"
             className="input"
             value={form.contactEmail}
-            onChange={(e) => setForm((p) => ({ ...p, contactEmail: e.target.value }))}
-          />
-        </div>
-
-        <div className="field-group">
-          <label>Contact Phone</label>
-          <input
-            className="input"
-            value={form.contactPhone}
-            onChange={(e) => setForm((p) => ({ ...p, contactPhone: e.target.value }))}
-          />
-        </div>
-
-        <div className="field-group">
-          <label>Promotional Video URL</label>
-          <input
-            className="input"
-            value={form.promoVideoUrl}
-            onChange={(e) => setForm((p) => ({ ...p, promoVideoUrl: e.target.value }))}
+            onChange={(e) => setField("contactEmail", e.target.value)}
           />
         </div>
 
         <div className="field-group span-2">
-          <span className="field-label">Event Banner</span>
-          <label className="dropzone-box">
-            <img
-              src={safeMediaSrc(event.bannerUrl, "/images/hero-auditorium.jpg")}
-              alt=""
-              className="dropzone-box__preview"
-            />
-            <span style={{ fontSize: "0.82rem", fontWeight: 600 }}>
-              <UploadCloudIcon style={{ width: 15, height: 15, verticalAlign: "middle" }} /> Replace banner image (PNG, JPG, WebP up to 3MB)
-            </span>
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                const check = validateImageUpload(f, 3);
-                if (!check.valid) {
-                  showToast(check.error, "danger");
-                  return;
-                }
-                updateEvent(event.id, { bannerUrl: URL.createObjectURL(f) });
-                showToast("Banner image updated.");
-              }}
-            />
-          </label>
+          <label htmlFor="det-phone">Contact Phone</label>
+          <input
+            id="det-phone"
+            className="input"
+            value={form.contactPhone}
+            onChange={(e) => setField("contactPhone", e.target.value)}
+          />
         </div>
+
+        <GalleryMediaUploader
+          bannerUrl={form.bannerUrl}
+          logoUrl={form.logoUrl}
+          galleryImages={form.galleryImages}
+          promoVideoUrl={form.promoVideoUrl}
+          onFieldChange={setField}
+          onToast={showToast}
+        />
       </div>
 
       <div style={{ marginTop: "1.25rem", display: "flex", justifyContent: "flex-end" }}>
-        <button type="submit" className="btn btn--primary">
-          Save Event Details
+        <button type="submit" className="btn btn--primary" disabled={saving}>
+          {saving ? "Saving Details..." : "Save Event Details"}
         </button>
       </div>
     </form>

@@ -64,7 +64,7 @@ export default function OrgShell({ title, subtitle, actions, children }) {
               <span>Create Event</span>
             </NavLink>
             <NavLink
-              to="/events/evt_techfest_2027/manage"
+              to="/events/latest/manage"
               className={({ isActive }) => `org-nav__item ${isActive ? "is-active" : ""}`}
               onClick={() => setMobileOpen(false)}
             >

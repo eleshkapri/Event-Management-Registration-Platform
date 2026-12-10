@@ -3,6 +3,8 @@ const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const authRouter = require("./routes/auth.routes");
 const dashboardRouter = require("./routes/dashboard.routes");
+const eventRouter = require("./routes/event.routes");
+const uploadRouter = require("./routes/upload.routes");
 const { sanitizeRequestPayload } = require("./middlewares/sanitize.middleware");
 const { UPLOAD_ROOT } = require("./middlewares/upload.middleware");
 
@@ -66,11 +68,13 @@ app.use(
 app.use("/api", apiRateLimiter);
 
 app.get("/api/health", (_req, res) => {
-  res.status(200).json({ status: "ok", stage: "module-2-dashboard" });
+  res.status(200).json({ status: "ok", stage: "module-3-events" });
 });
 
 app.use("/api/auth", authRouter);
 app.use("/api/dashboard", dashboardRouter);
+app.use("/api/events", eventRouter);
+app.use("/api/uploads", uploadRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ message: "Endpoint not found." });
