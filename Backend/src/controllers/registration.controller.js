@@ -154,10 +154,12 @@ async function registerParticipantController(req, res) {
         event,
         registrationId: registrationDoc.registrationId,
         ticketCategoryName: reservation.tier.name,
+        ticketUrl: qrAssets.ticketUrl,
+        eventUrl: qrAssets.eventUrl,
         qrPngBuffer: qrAssets.qrPngBuffer,
       }),
       new Promise((resolve) =>
-        setTimeout(() => resolve({ sent: false, messageId: "", previewUrl: "" }), 4500)
+        setTimeout(() => resolve({ sent: false, messageId: "", previewUrl: "" }), 9500)
       ),
     ]);
 

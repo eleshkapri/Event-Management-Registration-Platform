@@ -111,18 +111,10 @@ export default function RegistrationConfirmation({
               Confirmed pass{contactDisplay ? ` (${contactDisplay})` : ""}. Present this QR or
               Registration ID at event check-in.
             </>
-          ) : emailSent ? (
+          ) : emailSent && hasSafePreview ? (
             <>
-              A confirmation pass has been emailed to <strong>{contactDisplay}</strong>.
-            </>
-          ) : (
-            <>
-              Your seat is confirmed{contactDisplay ? <> for <strong>{contactDisplay}</strong></> : ""}.
-            </>
-          )}
-          {hasSafePreview && (
-            <>
-              {" "}
+              Your pass for <strong>{contactDisplay}</strong> was captured in the sandbox preview
+              inbox (test mode).{" "}
               <a
                 href={emailPreviewUrl}
                 target="_blank"
@@ -131,6 +123,14 @@ export default function RegistrationConfirmation({
               >
                 Open email preview &rarr;
               </a>
+            </>
+          ) : emailSent ? (
+            <>
+              A confirmation pass has been emailed to <strong>{contactDisplay}</strong>.
+            </>
+          ) : (
+            <>
+              Your seat is confirmed{contactDisplay ? <> for <strong>{contactDisplay}</strong></> : ""}.
             </>
           )}
         </p>

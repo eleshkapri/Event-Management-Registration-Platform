@@ -5,7 +5,15 @@ const mongoose = require("mongoose");
 const app = require("../src/app");
 const Event = require("../src/models/event.model");
 const Registration = require("../src/models/registration.model");
-const { escapeHtml } = require("../src/services/email.service");
+const {
+  buildConfirmationEmailContent,
+  escapeHtml,
+  formatReadableSchedule,
+  normalizeSmtpPassword,
+  resolveSenderAddress,
+  sanitizeHttpHref,
+  sendRegistrationConfirmationEmail,
+} = require("../src/services/email.service");
 const { seedDemoOrganization } = require("../src/services/seed.service");
 
 let mongoServer;
@@ -97,6 +105,64 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
 
   await t.test("Registers anonymous participant cleanly: saves sanitized DB record, generates PNG QR + ID, decrements seats, updates dashboard, and escapes HTML", async () => {
     assert.equal(escapeHtml(`<script>alert("x")</script>`), "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
+    assert.equal(
+      formatReadableSchedule("2027-02-18", "09:30", "17:30"),
+      "Thu, Feb 18, 2027 • 9:30 AM – 5:30 PM"
+    );
+    assert.equal(normalizeSmtpPassword("smtp.gmail.com", "abcd efgh ijkl mnop"), "abcdefghijklmnop");
+    assert.equal(sanitizeHttpHref("javascript:alert(1)"), "");
+    assert.equal(sanitizeHttpHref("http://localhost:5173/ticket/EVT-2027-8F4A2C"), "http://localhost:5173/ticket/EVT-2027-8F4A2C");
+
+    const prevFrom = process.env.EMAIL_FROM;
+    process.env.EMAIL_FROM = '"EventCraft" <annamae58@ethereal.email>';
+    assert.equal(
+      resolveSenderAddress({ host: "smtp.gmail.com", user: "owner@gmail.com" }),
+      '"EventCraft" <owner@gmail.com>'
+    );
+    if (prevFrom === undefined) delete process.env.EMAIL_FROM;
+    else process.env.EMAIL_FROM = prevFrom;
+
+    const emailContent = buildConfirmationEmailContent({
+      participantName: "<b>Aarav</b>",
+      event: {
+        name: "TechFest <2027>",
+        date: "2027-02-18",
+        startTime: "09:30",
+        endTime: "17:30",
+        mode: "offline",
+        venue: "India Habitat Centre, New Delhi",
+      },
+      registrationId: "EVT-2027-TEST01",
+      ticketCategoryName: "General Admission",
+      ticketUrl: "http://localhost:5173/ticket/EVT-2027-TEST01",
+      eventUrl: "javascript:alert(1)",
+      hasQrAttachment: true,
+    });
+    assert.ok(emailContent.html.includes("Thu, Feb 18, 2027 • 9:30 AM – 5:30 PM"));
+    assert.ok(emailContent.html.includes("&lt;b&gt;Aarav&lt;/b&gt;"));
+    assert.ok(emailContent.html.includes("&lt;2027&gt;"));
+    assert.ok(emailContent.html.includes("Open Digital Ticket"));
+    assert.ok(emailContent.html.includes("cid:eventcraft-ticket-qr"));
+    assert.ok(!emailContent.html.includes("javascript:alert"));
+
+    const renderedEmail = await sendRegistrationConfirmationEmail({
+      to: "attendee@example.com",
+      participantName: "<b>Aarav</b>",
+      event: {
+        name: "TechFest <2027>",
+        date: "2027-02-18",
+        startTime: "09:30",
+        endTime: "17:30",
+        mode: "offline",
+        venue: "India Habitat Centre, New Delhi",
+      },
+      registrationId: "EVT-2027-TEST01",
+      ticketCategoryName: "General Admission",
+      ticketUrl: "http://localhost:5173/ticket/EVT-2027-TEST01",
+      eventUrl: "http://localhost:5173/event/techfest-2027",
+      qrPngBuffer: Buffer.from("89504e470d0a1a0a", "hex"),
+    });
+    assert.equal(renderedEmail.sent, true);
 
     const regRes = await fetch(`${baseUrl}/api/public/events/techfest-2027/register`, {
       method: "POST",
