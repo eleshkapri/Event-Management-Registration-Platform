@@ -54,6 +54,64 @@
   padding: 1.5rem 1rem 3.5rem;
 }
 
+.public-not-found {
+  max-width: 520px;
+  margin: 3rem auto;
+  padding: 2.5rem 1.75rem;
+  text-align: center;
+}
+
+.public-lifecycle-banner {
+  padding: 0.85rem 1.15rem;
+  border-radius: var(--radius-lg);
+  margin-bottom: 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  border: 1px solid transparent;
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    font-size: 0.86rem;
+
+    strong {
+      font-size: 0.9rem;
+    }
+  }
+
+  &--draft {
+    background: color-mix(in srgb, #b45309 11%, var(--bg-surface));
+    border-color: color-mix(in srgb, #b45309 30%, transparent);
+    color: #92400e;
+  }
+
+  &--closed {
+    background: var(--bg-surface);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  &--cancelled {
+    background: color-mix(in srgb, #b91c1c 10%, var(--bg-surface));
+    border-color: color-mix(in srgb, #b91c1c 32%, transparent);
+    color: #b91c1c;
+  }
+}
+
+[data-theme="dark"] .public-lifecycle-banner {
+  &--draft {
+    color: #fbbf24;
+  }
+
+  &--cancelled {
+    color: #f87171;
+  }
+}
+
 .public-reg-box {
   position: relative;
   overflow: hidden;

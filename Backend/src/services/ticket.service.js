@@ -44,11 +44,16 @@ function evaluateRegistrationAvailability(eventDoc, categories = [], now = new D
   let closedReason = null;
   let closedMessage = "";
   if (statusNotPublished) {
-    closedReason = eventDoc?.status === "closed" ? "closed" : "unpublished";
-    closedMessage =
-      eventDoc?.status === "closed"
-        ? "Registrations for this event are closed."
-        : "This event is not currently accepting registrations.";
+    if (eventDoc?.status === "cancelled") {
+      closedReason = "cancelled";
+      closedMessage = "This event has been cancelled by the organizer.";
+    } else if (eventDoc?.status === "closed") {
+      closedReason = "closed";
+      closedMessage = "Registrations for this event are closed.";
+    } else {
+      closedReason = "unpublished";
+      closedMessage = "This event is not currently accepting registrations.";
+    }
   } else if (notYetOpen) {
     closedReason = "before_start";
     closedMessage = "Registrations have not opened yet.";

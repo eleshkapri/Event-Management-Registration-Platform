@@ -6,6 +6,7 @@ const {
   getEventByIdController,
   listOrgEventsController,
   updateEventController,
+  updateEventStatusController,
 } = require("../controllers/event.controller");
 const { updateEventFormController } = require("../controllers/form.controller");
 const { updateEventTicketsController } = require("../controllers/ticket.controller");
@@ -20,6 +21,7 @@ eventRouter.get("/", listOrgEventsController);
 eventRouter.post("/", createEventController);
 eventRouter.get("/:id", verifyEventOwnership, getEventByIdController);
 eventRouter.patch("/:id", verifyEventOwnership, updateEventController);
+eventRouter.patch("/:id/status", verifyEventOwnership, updateEventStatusController);
 eventRouter.put("/:id/landing-page", verifyEventOwnership, updateLandingPageController);
 eventRouter.put("/:id/form", verifyEventOwnership, updateEventFormController);
 eventRouter.put("/:id/tickets", verifyEventOwnership, updateEventTicketsController);

@@ -24,7 +24,12 @@ import TicketsTab from "../../Tickets/components/TicketsTab";
 import AnalyticsOverviewTab from "../components/AnalyticsOverviewTab";
 import EventDetailsTab from "../components/EventDetailsTab";
 import ParticipantsTab from "../components/ParticipantsTab";
-import { deleteEventById, getEventDetails, listOrgEvents } from "../event.api";
+import {
+  deleteEventById,
+  getEventDetails,
+  listOrgEvents,
+  updateEventStatusApi,
+} from "../event.api";
 import "../style/events.scss";
 
 const TABS = [
@@ -40,12 +45,13 @@ export default function EventManagePage() {
   const { eventId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { registrations, updateEventStatus, showToast } = usePlatform();
+  const { registrations, showToast } = usePlatform();
 
   const [event, setEvent] = useState(null);
   const [loadedKey, setLoadedKey] = useState("");
   const [loadError, setLoadError] = useState("");
   const [errorStatus, setErrorStatus] = useState(0);
+  const [statusSaving, setStatusSaving] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -149,6 +155,19 @@ export default function EventManagePage() {
     showToast("Public registration link copied to clipboard.");
   };
 
+  const handleStatusChange = async (nextStatus) => {
+    setStatusSaving(true);
+    try {
+      const res = await updateEventStatusApi(event.id, nextStatus);
+      setEvent(res.event);
+      showToast(res.message || "Event status updated.");
+    } catch (err) {
+      showToast(err?.response?.data?.message || "Could not update event status.", "danger");
+    } finally {
+      setStatusSaving(false);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     setDeleting(true);
     try {
@@ -219,32 +238,47 @@ export default function EventManagePage() {
             <button
               type="button"
               className="btn btn--teal btn--sm"
-              onClick={() => updateEventStatus(event.id, "published")}
+              disabled={statusSaving}
+              onClick={() => handleStatusChange("published")}
             >
-              Publish Event
+              {statusSaving ? "Updating..." : event.status === "draft" ? "Publish Event" : "Reopen Registrations"}
             </button>
           ) : (
             <>
               <button
                 type="button"
                 className="btn btn--secondary btn--sm"
-                onClick={() => updateEventStatus(event.id, "closed")}
+                disabled={statusSaving}
+                onClick={() => handleStatusChange("closed")}
               >
                 Close Registrations
               </button>
               <button
                 type="button"
                 className="btn btn--ghost btn--sm"
-                onClick={() => updateEventStatus(event.id, "draft")}
+                disabled={statusSaving}
+                onClick={() => handleStatusChange("draft")}
               >
                 Unpublish
               </button>
             </>
           )}
 
+          {event.status !== "cancelled" && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              disabled={statusSaving}
+              onClick={() => handleStatusChange("cancelled")}
+            >
+              Cancel Event
+            </button>
+          )}
+
           <button
             type="button"
             className="btn btn--danger btn--sm"
+            disabled={statusSaving}
             onClick={() => setConfirmDeleteOpen(true)}
           >
             <TrashIcon />
@@ -252,6 +286,37 @@ export default function EventManagePage() {
           </button>
         </div>
       </section>
+
+      {(() => {
+        const hasDetails = Boolean(
+          event.name &&
+            event.date &&
+            event.contactEmail &&
+            (event.mode === "online" || event.venue) &&
+            (event.mode === "offline" || event.meetingLink)
+        );
+        const hasBuilder = Boolean(event.landingPageConfig?.heroHeadline);
+        const hasTickets = (event.ticketCategories || []).length > 0 && Number(event.maxCapacity) >= 1;
+        return (
+          <section className="card publish-strip anim-enter" aria-label="Publish readiness checklist">
+            <div className="publish-strip__url">
+              <span className="publish-strip__label">Public Link</span>
+              <code className="mono">/event/{event.slug}</code>
+            </div>
+            <div className="publish-strip__checks">
+              <span className={`publish-check-pill ${hasDetails ? "is-ready" : ""}`}>
+                <CheckCircleIcon size={13} /> Basic Details
+              </span>
+              <span className={`publish-check-pill ${hasBuilder ? "is-ready" : ""}`}>
+                <CheckCircleIcon size={13} /> Landing Page
+              </span>
+              <span className={`publish-check-pill ${hasTickets ? "is-ready" : ""}`}>
+                <CheckCircleIcon size={13} /> Ticket Tiers ({(event.ticketCategories || []).length})
+              </span>
+            </div>
+          </section>
+        );
+      })()}
 
       <nav className="manage-tabs-bar" aria-label="Event management sections">
         {TABS.map((t) => {

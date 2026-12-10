@@ -4,7 +4,11 @@ const TicketCategory = require("../models/ticketCategory.model");
 const { deleteUploadedFile } = require("../middlewares/upload.middleware");
 const { generateUniqueEventSlug } = require("../services/slug.service");
 const { evaluateRegistrationAvailability } = require("../services/ticket.service");
-const { createEventSchema, updateEventSchema } = require("../validators/event.validator");
+const {
+  createEventSchema,
+  updateEventSchema,
+  updateEventStatusSchema,
+} = require("../validators/event.validator");
 
 function buildStarterLandingConfig(data) {
   return {
@@ -269,6 +273,61 @@ async function updateEventController(req, res) {
   }
 }
 
+async function updateEventStatusController(req, res) {
+  try {
+    const parsed = updateEventStatusSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        message: parsed.error.issues[0]?.message || "Invalid event lifecycle status.",
+      });
+    }
+
+    const event = req.event;
+    if (event.status === "takedown") {
+      return res.status(403).json({
+        message: "This event was taken down by platform administration and cannot change status.",
+      });
+    }
+
+    const nextStatus = parsed.data.status;
+    if (nextStatus === "published") {
+      const tierCount = await TicketCategory.countDocuments({ eventId: event._id });
+      const missing = [];
+      if (!event.name || !event.date || !event.contactEmail) missing.push("basic details");
+      if (event.mode !== "online" && !event.venue) missing.push("venue address");
+      if (event.mode !== "offline" && !event.meetingLink) missing.push("meeting link");
+      if (tierCount < 1 || Number(event.maxCapacity) < 1) missing.push("at least 1 ticket tier");
+      if (!event.landingPageConfig || !event.landingPageConfig.heroHeadline) {
+        missing.push("landing page hero heading");
+      }
+
+      if (missing.length > 0) {
+        return res.status(400).json({
+          message: `Complete before publishing: ${missing.join(", ")}.`,
+        });
+      }
+    }
+
+    event.status = nextStatus;
+    await event.save();
+
+    const serialized = await serializeEventWithCategories(event);
+    const messages = {
+      published: "Event published and live on its public URL.",
+      draft: "Event unpublished and moved back to draft.",
+      closed: "Event registrations closed.",
+      cancelled: "Event marked as cancelled.",
+    };
+
+    return res.status(200).json({
+      message: messages[nextStatus] || "Event status updated.",
+      event: serialized,
+    });
+  } catch {
+    return res.status(500).json({ message: "Could not update event status." });
+  }
+}
+
 async function deleteEventController(req, res) {
   try {
     const event = req.event;
@@ -298,5 +357,6 @@ module.exports = {
   createEventController,
   getEventByIdController,
   updateEventController,
+  updateEventStatusController,
   deleteEventController,
 };

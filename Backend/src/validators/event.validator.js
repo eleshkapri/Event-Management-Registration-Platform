@@ -169,4 +169,10 @@ const createEventSchema = z
 
 const updateEventSchema = z.object(baseEventFields).partial();
 
-module.exports = { createEventSchema, updateEventSchema };
+const updateEventStatusSchema = z.object({
+  status: z.enum(["draft", "published", "closed", "cancelled"], {
+    message: "Status must be one of draft, published, closed, or cancelled.",
+  }),
+});
+
+module.exports = { createEventSchema, updateEventSchema, updateEventStatusSchema };

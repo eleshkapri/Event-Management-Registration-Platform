@@ -4,6 +4,7 @@ const cookieParser = require("cookie-parser");
 const authRouter = require("./routes/auth.routes");
 const dashboardRouter = require("./routes/dashboard.routes");
 const eventRouter = require("./routes/event.routes");
+const publicRouter = require("./routes/public.routes");
 const uploadRouter = require("./routes/upload.routes");
 const { sanitizeRequestPayload } = require("./middlewares/sanitize.middleware");
 const { UPLOAD_ROOT } = require("./middlewares/upload.middleware");
@@ -68,12 +69,13 @@ app.use(
 app.use("/api", apiRateLimiter);
 
 app.get("/api/health", (_req, res) => {
-  res.status(200).json({ status: "ok", stage: "module-6-tickets" });
+  res.status(200).json({ status: "ok", stage: "module-7-publishing" });
 });
 
 app.use("/api/auth", authRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/events", eventRouter);
+app.use("/api/public", publicRouter);
 app.use("/api/uploads", uploadRouter);
 
 app.use((_req, res) => {

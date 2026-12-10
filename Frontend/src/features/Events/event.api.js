@@ -51,6 +51,11 @@ export async function saveEventTickets(eventId, payload) {
   return data;
 }
 
+export async function updateEventStatusApi(eventId, status) {
+  const { data } = await api.patch(`/api/events/${eventId}/status`, { status });
+  return data;
+}
+
 export async function deleteEventById(eventId) {
   const { data } = await api.delete(`/api/events/${eventId}`);
   return data;
