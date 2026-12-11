@@ -305,18 +305,24 @@ function buildConfirmationEmailContent({
                   <tr>
                     <td align="center" style="padding:14px 18px; background-color:#FFFFFF;">
                       ${
-                        safeTicketUrl
-                          ? `<a href="${escapeHtml(safeTicketUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block; background-color:#D64218; color:#FFFFFF; text-decoration:none; font-size:13px; font-weight:700; padding:10px 18px; border-radius:6px; margin:3px;">
-                               Open Digital Ticket
-                             </a>`
-                          : ""
-                      }
-                      ${
-                        safeEventUrl
-                          ? `<a href="${escapeHtml(safeEventUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block; background-color:#FFFFFF; color:#111827; border:1px solid #D1D5DB; text-decoration:none; font-size:13px; font-weight:700; padding:10px 18px; border-radius:6px; margin:3px;">
-                               Visit Event Website
-                             </a>`
-                          : ""
+                        safeTicketUrl || safeEventUrl
+                          ? `${
+                              safeTicketUrl
+                                ? `<a href="${escapeHtml(safeTicketUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block; background-color:#D64218; color:#FFFFFF; text-decoration:none; font-size:13px; font-weight:700; padding:10px 18px; border-radius:6px; margin:3px;">
+                                     Open Digital Ticket
+                                   </a>`
+                                : ""
+                            }
+                            ${
+                              safeEventUrl
+                                ? `<a href="${escapeHtml(safeEventUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block; background-color:#FFFFFF; color:#111827; border:1px solid #D1D5DB; text-decoration:none; font-size:13px; font-weight:700; padding:10px 18px; border-radius:6px; margin:3px;">
+                                     Visit Event Website
+                                   </a>`
+                                : ""
+                            }`
+                          : `<span style="font-size:12px; color:#6B7280;">
+                               Present your Registration ID (<strong>${escapeHtml(registrationId)}</strong>) or scan the QR stamp above at check-in.
+                             </span>`
                       }
                     </td>
                   </tr>

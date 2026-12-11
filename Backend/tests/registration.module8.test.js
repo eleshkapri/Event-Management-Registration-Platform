@@ -12,6 +12,7 @@ const {
   formatReadableSchedule,
   getConfirmationEmailHtml,
   getOAuth2Credentials,
+  isPublicRoutableHttpUrl,
   normalizeSmtpPassword,
   resolveSenderAddress,
   sanitizeHttpHref,
@@ -115,6 +116,9 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
     assert.equal(normalizeSmtpPassword("smtp.gmail.com", "abcd efgh ijkl mnop"), "abcdefghijklmnop");
     assert.equal(sanitizeHttpHref("javascript:alert(1)"), "");
     assert.equal(sanitizeHttpHref("http://localhost:5173/ticket/EVT-2027-8F4A2C"), "http://localhost:5173/ticket/EVT-2027-8F4A2C");
+    assert.equal(isPublicRoutableHttpUrl("http://localhost:5173/ticket/EVT-2027-8F4A2C"), false);
+    assert.equal(isPublicRoutableHttpUrl("http://192.168.221.178:5173/ticket/EVT-2027-8F4A2C"), false);
+    assert.equal(isPublicRoutableHttpUrl("https://eventcraft.app/ticket/EVT-2027-8F4A2C"), true);
 
     const prevFrom = process.env.EMAIL_FROM;
     const prevTransport = process.env.EMAIL_TRANSPORT;

@@ -55,7 +55,15 @@ function resolveSenderAddress({ mode, host, user }) {
     ) {
       return `"EventCraft" <${user}>`;
     }
-    return configuredFrom;
+    const parsedMatch = configuredFrom.match(/^(?:"?([^"<]+)"?\s*)?<([^<>@\s]+@[^<>@\s]+)>$/);
+    if (parsedMatch) {
+      const displayName = (parsedMatch[1] || "EventCraft").trim().replace(/"/g, "");
+      const configuredEmail = parsedMatch[2].trim().toLowerCase();
+      return `"${displayName || "EventCraft"}" <${
+        configuredEmail === user.toLowerCase() ? user : configuredEmail
+      }>`;
+    }
+    return configuredFrom.includes("<") ? configuredFrom : `"EventCraft" <${user}>`;
   }
 
   const isRealHost = Boolean(host) && !host.includes("ethereal.email");
@@ -223,6 +231,28 @@ async function sendEmail({ to, subject, text, html, attachments = [] }) {
   }
 }
 
+function isPublicRoutableHttpUrl(rawUrl) {
+  const safe = sanitizeHttpHref(rawUrl);
+  if (!safe) return false;
+  try {
+    const host = new URL(safe).hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "[::1]" ||
+      host.startsWith("192.168.") ||
+      host.startsWith("10.") ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function sendRegistrationConfirmationEmail({
   to,
   participantName,
@@ -233,13 +263,16 @@ async function sendRegistrationConfirmationEmail({
   eventUrl,
   qrPngBuffer,
 }) {
+  const emailableTicketUrl = isPublicRoutableHttpUrl(ticketUrl) ? ticketUrl : "";
+  const emailableEventUrl = isPublicRoutableHttpUrl(eventUrl) ? eventUrl : "";
+
   const { subject, html, text } = buildConfirmationEmailContent({
     participantName,
     event,
     registrationId,
     ticketCategoryName,
-    ticketUrl,
-    eventUrl,
+    ticketUrl: emailableTicketUrl,
+    eventUrl: emailableEventUrl,
     hasQrAttachment: Boolean(qrPngBuffer),
   });
 
@@ -265,6 +298,7 @@ module.exports = {
   formatReadableSchedule,
   getConfirmationEmailHtml,
   getOAuth2Credentials,
+  isPublicRoutableHttpUrl,
   normalizeSmtpPassword,
   resolveSenderAddress,
   sanitizeHttpHref,
