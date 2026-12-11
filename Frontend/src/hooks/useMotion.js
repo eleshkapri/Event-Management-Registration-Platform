@@ -11,24 +11,20 @@ export function useScrollReveal(depsKey = "") {
     if (!elements.length) return undefined;
 
     if (typeof IntersectionObserver === "undefined") {
-      elements.forEach((el) => el.classList.add("is-revealed"));
+      elements.forEach((el) => {
+        el.dataset.revealState = "revealed";
+      });
       return undefined;
     }
 
     const syncFromTop = (el, isVisible, top) => {
       if (isVisible) {
-        el.classList.add("is-revealed");
-        el.classList.remove("is-above", "is-below");
+        if (el.dataset.revealState !== "revealed") {
+          el.dataset.revealState = "revealed";
+        }
         return;
       }
-      el.classList.remove("is-revealed");
-      if (top < 0) {
-        el.classList.add("is-above");
-        el.classList.remove("is-below");
-      } else {
-        el.classList.add("is-below");
-        el.classList.remove("is-above");
-      }
+      el.dataset.revealState = top < 0 ? "above" : "below";
     };
 
     const observer = new IntersectionObserver(
