@@ -203,7 +203,7 @@ cd Frontend
 npm run dev
 ```
 
-On first non-production startup (`NODE_ENV !== "production"` and `DISABLE_DEV_SEED !== "true"`), `seed.service.js` automatically seeds the demo organization, 3 sample events (including `techfest-2027`), ticket categories, sample registrations, and the platform admin account.
+On first startup (unless `DISABLE_DEV_SEED="true"`), `seed.service.js` automatically seeds the demo organization, 3 sample events (including `techfest-2027`), ticket categories, sample registrations, and the platform admin account (if no admin exists yet).
 
 ---
 
@@ -322,12 +322,12 @@ erDiagram
 
 ## 7. Seeded Test Credentials
 
-Seeded automatically in non-production environments by `Backend/src/services/seed.service.js`:
+Seeded automatically on startup by `Backend/src/services/seed.service.js` (unless `DISABLE_DEV_SEED=true`):
 
 | Role | Login Route | Email | Password | Notes |
 | --- | --- | --- | --- | --- |
 | **Organization Account** | `/login` | `hello@northstarforum.in` | `Northstar@2027` | *Northstar Engineering Forum* — preloaded with `techfest-2027` (published), `cloud-systems-workshop` (draft), and `backend-architecture-bootcamp` (past/full) plus sample registrations. |
-| **Platform Admin** | `/admin/login` | `admin@eventcraft.in` | `AdminCraft@2027` | Configurable via `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Disabled when `NODE_ENV=production` or `DISABLE_DEV_SEED=true`. |
+| **Platform Admin** | `/admin/login` | `admin@eventcraft.in` | `AdminCraft@2027` | Configurable via `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Set `DISABLE_DEV_SEED=true` to turn off demo seeding in production. |
 
 You can also create a fresh organization account at `/register` and test full multi-tenant isolation immediately.
 
@@ -428,7 +428,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 2. **Registration Mode**: Added `"hybrid"` alongside `"offline"` and `"online"` event formats so organizations running mixed auditorium + livestream events can supply both a venue and a meeting link; `meetingLink` is withheld from non-published QR/ticket verification endpoints.
 3. **Complimentary / Free Registration Flow**: Per the assignment spec (*"All registrations are free, so no payment gateway is needed"*), all ticket categories represent free admission tiers gated strictly by tier quantity, event-wide `maxCapacity`, and optional registration start/end dates.
 4. **QR Pass Base Origin**: When `PUBLIC_URL` (or `QR_BASE_URL`) is not set in local development, `qr.service.js` auto-resolves the machine's private LAN IPv4 address (`:5173`) so smartphones on the same Wi-Fi can scan the QR ticket directly, while outbound confirmation emails strip non-routable localhost/LAN links to reduce spam classification.
-5. **Non-Production Seed Behavior**: Automatic demo org/event/admin seeding only runs when `NODE_ENV !== "production"` and `DISABLE_DEV_SEED !== "true"` so production databases stay completely clean.
+5. **Demo & Admin Seed Control**: On boot, `seed.service.js` idempotently ensures the showcase portfolio (`techfest-2027` + `hello@northstarforum.in`) and initial platform admin (`ADMIN_EMAIL` / `ADMIN_PASSWORD`) exist for evaluation unless `DISABLE_DEV_SEED=true` is set; in `NODE_ENV=production`, existing custom admin accounts are never overwritten.
 
 ---
 
@@ -450,7 +450,7 @@ EventCraft can be deployed completely free using free tiers:
      - `PUBLIC_URL=https://<your-app>.vercel.app`
      - `CORS_ORIGINS=https://<your-app>.vercel.app`
      - Gmail OAuth2 (`GOOGLE_USER`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `EMAIL_FROM`) or SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`), or leave unset if testing UI/QR without external mail.
-     - *(Note)* When `NODE_ENV=production`, automatic dev seeding in `Backend/server.js` is disabled for security so production databases start clean — register your first organization directly at `/register` on the live site (or set `ADMIN_EMAIL` / `ADMIN_PASSWORD` and invoke `seedPlatformAdmin` manually if seeding a hosted admin).
+     - *(Optional)* Set `ADMIN_EMAIL` / `ADMIN_PASSWORD` to customize the hosted admin login, or `DISABLE_DEV_SEED=true` if deploying a blank database without showcase demo events.
 3. **Frontend — Vercel (Hobby Free Tier)**
    - Import the same GitHub repository and set **Root Directory** to `Frontend` (**Framework Preset**: Vite).
    - Add Environment Variable: `VITE_API_URL=https://<your-render-service>.onrender.com`

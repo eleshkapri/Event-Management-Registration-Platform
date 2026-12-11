@@ -347,4 +347,22 @@ test("Security & Hardening Verification Across Modules 1-10", async (t) => {
     }
     assert.equal(hit429, true);
   });
+
+  await t.test("Production seeding respects DISABLE_DEV_SEED and preserves existing custom admins", async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevDisableSeed = process.env.DISABLE_DEV_SEED;
+    try {
+      process.env.NODE_ENV = "production";
+      process.env.DISABLE_DEV_SEED = "true";
+      const adminCountBefore = await Organization.countDocuments({ role: "admin" });
+      await seedDemoOrganization();
+      const adminCountAfterDisabled = await Organization.countDocuments({ role: "admin" });
+      assert.equal(adminCountAfterDisabled, adminCountBefore);
+    } finally {
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+      if (prevDisableSeed === undefined) delete process.env.DISABLE_DEV_SEED;
+      else process.env.DISABLE_DEV_SEED = prevDisableSeed;
+    }
+  });
 });

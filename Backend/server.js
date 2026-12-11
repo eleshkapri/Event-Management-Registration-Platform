@@ -9,7 +9,7 @@ const PORT = process.env.PORT || 3000;
 async function startServer() {
   try {
     await connectToDB();
-    if (process.env.NODE_ENV !== "production" && process.env.DISABLE_DEV_SEED !== "true") {
+    if (process.env.DISABLE_DEV_SEED !== "true") {
       await seedDemoOrganization();
     }
     app.listen(PORT, () => {

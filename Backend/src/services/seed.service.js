@@ -407,7 +407,12 @@ async function seedNorthstarPortfolio(orgId) {
 }
 
 async function seedPlatformAdmin() {
-  if (process.env.NODE_ENV === "production" || process.env.DISABLE_DEV_SEED === "true") return null;
+  if (process.env.DISABLE_DEV_SEED === "true") return null;
+
+  if (process.env.NODE_ENV === "production" && process.env.ENABLE_DEMO_SEED !== "true") {
+    const anyExistingAdmin = await Organization.exists({ role: "admin" });
+    if (anyExistingAdmin) return null;
+  }
 
   const adminEmail = String(process.env.ADMIN_EMAIL || "admin@eventcraft.in")
     .toLowerCase()
@@ -433,7 +438,7 @@ async function seedPlatformAdmin() {
 }
 
 async function seedDemoOrganization() {
-  if (process.env.NODE_ENV === "production" || process.env.DISABLE_DEV_SEED === "true") return;
+  if (process.env.DISABLE_DEV_SEED === "true") return;
 
   let demoOrg = await Organization.findOne({ email: "hello@northstarforum.in" });
   if (!demoOrg) {
