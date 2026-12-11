@@ -14,24 +14,13 @@ const { validateDynamicSubmission } = require("../validators/form.validator");
 const REG_ID_RE = /^EVT-\d{4}-[A-F0-9]{4,10}$/i;
 const activeRegistrationIdentityLocks = new Set();
 
-function escapeRegexChars(value) {
-  return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function normalizeAttendeeName(name) {
-  return String(name || "")
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLowerCase();
-}
-
 function normalizeAttendeePhone(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
   if (!digits) return "";
   return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
-function buildDuplicateQuery({ eventId, cleanName, cleanEmail, cleanPhone, normalizedName, normalizedPhone }) {
+function buildDuplicateQuery({ eventId, cleanEmail, cleanPhone, normalizedPhone }) {
   const orClauses = [{ participantEmail: cleanEmail }];
 
   if (cleanPhone !== "—" && normalizedPhone.length >= 6) {
@@ -43,18 +32,6 @@ function buildDuplicateQuery({ eventId, cleanName, cleanEmail, cleanPhone, norma
     orClauses.push({ participantPhone: legacyPhoneRe });
   }
 
-  if (cleanName !== "Event Attendee" && normalizedName.length >= 2) {
-    const escapedWords = normalizedName
-      .split(" ")
-      .filter(Boolean)
-      .map(escapeRegexChars)
-      .join("\\s+");
-    orClauses.push({ participantNameNormalized: normalizedName });
-    if (escapedWords) {
-      orClauses.push({ participantName: new RegExp(`^\\s*${escapedWords}\\s*$`, "i") });
-    }
-  }
-
   return {
     eventId,
     status: "confirmed",
@@ -62,7 +39,7 @@ function buildDuplicateQuery({ eventId, cleanName, cleanEmail, cleanPhone, norma
   };
 }
 
-function detectDuplicateFields(existingDoc, { cleanEmail, normalizedName, normalizedPhone }) {
+function detectDuplicateFields(existingDoc, { cleanEmail, normalizedPhone }) {
   const conflicts = [];
   if (String(existingDoc.participantEmail || "").trim().toLowerCase() === cleanEmail) {
     conflicts.push("email");
@@ -72,11 +49,6 @@ function detectDuplicateFields(existingDoc, { cleanEmail, normalizedName, normal
   if (normalizedPhone && existingPhoneNorm && existingPhoneNorm === normalizedPhone) {
     conflicts.push("phone");
   }
-  const existingNameNorm =
-    existingDoc.participantNameNormalized || normalizeAttendeeName(existingDoc.participantName);
-  if (normalizedName && existingNameNorm && existingNameNorm === normalizedName) {
-    conflicts.push("name");
-  }
   return conflicts;
 }
 
@@ -84,9 +56,8 @@ function buildDuplicateWarningPayload({ conflicts, formFields = [] }) {
   const labels = {
     email: "email address",
     phone: "phone number",
-    name: "full name",
   };
-  const conflictList = conflicts.length > 0 ? conflicts : ["email", "phone", "name"];
+  const conflictList = conflicts.length > 0 ? conflicts : ["email", "phone"];
   const conflictText = conflictList.map((k) => labels[k] || k).join(", ");
 
   const fieldErrors = {};
@@ -97,8 +68,6 @@ function buildDuplicateWarningPayload({ conflicts, formFields = [] }) {
       fieldErrors[lbl] = "Only 1 ticket is allowed per email address. Enter a new email.";
     } else if (conflictList.includes("phone") && (field.type === "phone" || /phone|mobile|contact/.test(lower))) {
       fieldErrors[lbl] = "Only 1 ticket is allowed per phone number. Enter a new number.";
-    } else if (conflictList.includes("name") && /full\s*name|\bname\b/.test(lower) && !/college|company|org/.test(lower)) {
-      fieldErrors[lbl] = "Only 1 ticket is allowed per attendee name. Enter new details.";
     }
   }
 
@@ -211,22 +180,18 @@ async function registerParticipantController(req, res) {
     }
     if (!fallbackPhone) fallbackPhone = "—";
 
-    const normalizedName =
-      fallbackName !== "Event Attendee" ? normalizeAttendeeName(fallbackName) : "";
     const normalizedPhone =
       fallbackPhone !== "—" ? normalizeAttendeePhone(fallbackPhone) : "";
 
     const eventKey = String(event._id);
     const candidateLocks = [`${eventKey}:email:${fallbackEmail}`];
     if (normalizedPhone.length >= 6) candidateLocks.push(`${eventKey}:phone:${normalizedPhone}`);
-    if (normalizedName.length >= 2) candidateLocks.push(`${eventKey}:name:${normalizedName}`);
 
     const inflightConflicts = [];
     for (const lockKey of candidateLocks) {
       if (activeRegistrationIdentityLocks.has(lockKey)) {
         if (lockKey.includes(":email:")) inflightConflicts.push("email");
         else if (lockKey.includes(":phone:")) inflightConflicts.push("phone");
-        else if (lockKey.includes(":name:")) inflightConflicts.push("name");
       }
     }
     if (inflightConflicts.length > 0) {
@@ -246,20 +211,17 @@ async function registerParticipantController(req, res) {
     const existingDuplicate = await Registration.findOne(
       buildDuplicateQuery({
         eventId: event._id,
-        cleanName: fallbackName,
         cleanEmail: fallbackEmail,
         cleanPhone: fallbackPhone,
-        normalizedName,
         normalizedPhone,
       })
     )
-      .select("participantName participantEmail participantPhone participantNameNormalized participantPhoneNormalized")
+      .select("participantEmail participantPhone participantPhoneNormalized")
       .lean();
 
     if (existingDuplicate) {
       const conflicts = detectDuplicateFields(existingDuplicate, {
         cleanEmail: fallbackEmail,
-        normalizedName,
         normalizedPhone,
       });
       return res.status(409).json(
@@ -289,7 +251,6 @@ async function registerParticipantController(req, res) {
       ticketCategoryId: reservation.tier._id,
       ticketCategoryName: reservation.tier.name,
       participantName: fallbackName,
-      participantNameNormalized: normalizedName,
       participantEmail: fallbackEmail,
       participantPhone: fallbackPhone,
       participantPhoneNormalized: normalizedPhone,

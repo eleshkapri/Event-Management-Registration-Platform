@@ -398,7 +398,7 @@ export default function PublicEventPage() {
                         <strong>Attendee Information</strong>
                       </div>
                       <p className="public-reg-policy-note">
-                        Limit: 1 ticket per unique full name, email address, and phone number.
+                        Limit: 1 ticket per unique email address and phone number.
                       </p>
                       {submitError && (
                         <div
@@ -408,7 +408,7 @@ export default function PublicEventPage() {
                           }`}
                           role="alert"
                         >
-                          {submitIsWarning && <strong>Only 1 Ticket Per Attendee Detail</strong>}
+                          {submitIsWarning && <strong>Only 1 Ticket Per Email & Phone</strong>}
                           <span>{submitError}</span>
                         </div>
                       )}

@@ -384,7 +384,7 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
     assert.equal(await Event.countDocuments({ _id: soloEvent.id, claimedCount: 1 }), 1);
   });
 
-  await t.test("Blocks duplicate ticket generation on same email, normalized phone, or normalized name without consuming seats", async () => {
+  await t.test("Blocks duplicate ticket generation on same email or normalized phone while allowing shared attendee names", async () => {
     const beforeCheck = await fetch(`${baseUrl}/api/public/events/techfest-2027`);
     const beforeSeats = (await beforeCheck.json()).event.remainingSeats;
     const tierId = techfestPublic.ticketCategories[1].id;
@@ -432,28 +432,7 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
     assert.ok(dupPhoneBody.duplicateFields.includes("phone"));
     assert.ok(dupPhoneBody.fieldErrors["Phone Number"]);
 
-    // 3. Same attendee name with extra spaces/casing (new email & phone) -> blocked
-    const dupNameRes = await fetch(`${baseUrl}/api/public/events/techfest-2027/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ticketCategoryId: tierId,
-        submittedData: {
-          "Full Name": "  kavya   MENON ",
-          "Email Address": "kavya.other@example.in",
-          "Phone Number": "+91 98111 77702",
-          "College / Company": "BITS Pilani",
-          "Current Track": "Backend / Full-Stack",
-        },
-      }),
-    });
-    assert.equal(dupNameRes.status, 409);
-    const dupNameBody = await dupNameRes.json();
-    assert.equal(dupNameBody.code, "DUPLICATE_REGISTRATION");
-    assert.ok(dupNameBody.duplicateFields.includes("name"));
-    assert.ok(dupNameBody.fieldErrors["Full Name"]);
-
-    // 4. Legacy un-normalized "+91" phone record matched even when submitted without "+91"
+    // 3. Legacy un-normalized "+91" phone record matched even when submitted without "+91"
     await Registration.collection.updateOne(
       { participantEmail: "sneha.nair@dtu.ac.in" },
       { $unset: { participantPhoneNormalized: "" } }
@@ -478,9 +457,32 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
     assert.ok(dupLegacyPhoneBody.duplicateFields.includes("phone"));
     assert.ok(dupLegacyPhoneBody.fieldErrors["Phone Number"]);
 
-    // Verify zero seats were deducted across all blocked attempts
+    // Verify zero seats were deducted across all blocked duplicate attempts
+    const midCheck = await fetch(`${baseUrl}/api/public/events/techfest-2027`);
+    assert.equal((await midCheck.json()).event.remainingSeats, beforeSeats);
+
+    // 4. Same attendee name ("  kavya   MENON ") with new email & phone -> allowed
+    const sameNameAllowedRes = await fetch(`${baseUrl}/api/public/events/techfest-2027/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ticketCategoryId: tierId,
+        submittedData: {
+          "Full Name": "  kavya   MENON ",
+          "Email Address": "kavya.other@example.in",
+          "Phone Number": "+91 98111 77702",
+          "College / Company": "BITS Pilani",
+          "Current Track": "Backend / Full-Stack",
+        },
+      }),
+    });
+    assert.equal(sameNameAllowedRes.status, 201);
+    const sameNameBody = await sameNameAllowedRes.json();
+    assert.match(sameNameBody.confirmation.registrationId, /^EVT-\d{4}-[A-F0-9]{6}$/);
+
+    // Verify exactly 1 seat was consumed by the distinct person sharing the name
     const afterCheck = await fetch(`${baseUrl}/api/public/events/techfest-2027`);
-    assert.equal((await afterCheck.json()).event.remainingSeats, beforeSeats);
+    assert.equal((await afterCheck.json()).event.remainingSeats, beforeSeats - 1);
   });
 
   await t.test("Simultaneous duplicate requests issue strictly 1 pass and allow same person on a different event", async () => {

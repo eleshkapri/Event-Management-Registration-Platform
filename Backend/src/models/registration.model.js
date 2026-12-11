@@ -37,12 +37,6 @@ const registrationSchema = new mongoose.Schema(
       trim: true,
       maxlength: 120,
     },
-    participantNameNormalized: {
-      type: String,
-      lowercase: true,
-      trim: true,
-      maxlength: 120,
-    },
     participantEmail: {
       type: String,
       required: true,
@@ -88,7 +82,6 @@ registrationSchema.index({ organizationId: 1, createdAt: -1 });
 registrationSchema.index({ eventId: 1, participantEmail: 1 });
 registrationSchema.index({ eventId: 1, status: 1, participantEmail: 1 });
 registrationSchema.index({ eventId: 1, status: 1, participantPhoneNormalized: 1 });
-registrationSchema.index({ eventId: 1, status: 1, participantNameNormalized: 1 });
 
 const Registration = mongoose.model("registrations", registrationSchema);
 
