@@ -1,5 +1,5 @@
+const crypto = require("crypto");
 const nodemailer = require("nodemailer");
-const MailComposer = require("nodemailer/lib/mail-composer");
 const {
   buildConfirmationEmailContent,
   escapeHtml,
@@ -94,14 +94,116 @@ function toBase64Url(buffer) {
     .replace(/=+$/, "");
 }
 
+function wrapBase64Lines(base64Str, width = 76) {
+  const lines = [];
+  for (let i = 0; i < base64Str.length; i += width) {
+    lines.push(base64Str.slice(i, i + width));
+  }
+  return lines.join("\r\n");
+}
+
+function encodeRfc2047Utf8(text) {
+  const clean = String(text || "").replace(/[\r\n]+/g, " ").trim();
+  if (/^[\x20-\x7E]*$/.test(clean)) return clean;
+  return `=?UTF-8?B?${Buffer.from(clean, "utf8").toString("base64")}?=`;
+}
+
+function formatFromHeader(rawFrom) {
+  const clean = String(rawFrom || "").replace(/[\r\n]+/g, " ").trim();
+  const parsed = clean.match(/^(?:"?([^"<]+)"?\s*)?<([^<>@\s]+@[^<>@\s]+)>$/);
+  if (parsed) {
+    const displayName = (parsed[1] || "EventCraft").trim().replace(/"/g, "");
+    const emailAddr = parsed[2].trim();
+    const safeName = /^[\x20-\x7E]*$/.test(displayName)
+      ? `"${displayName}"`
+      : encodeRfc2047Utf8(displayName);
+    return `${safeName} <${emailAddr}>`;
+  }
+  return clean;
+}
+
+/**
+ * Builds an RFC-2822 raw MIME message whose root uses multipart/related when inline CID images
+ * are attached, so Gmail REST API (users.messages.send) resolves cid: references cleanly.
+ */
 function buildRawMimeMessage(mailOptions) {
-  return new Promise((resolve, reject) => {
-    const composer = new MailComposer(mailOptions);
-    composer.compile().build((err, messageBuffer) => {
-      if (err) reject(err);
-      else resolve(messageBuffer);
-    });
+  const attachments = Array.isArray(mailOptions.attachments) ? mailOptions.attachments : [];
+  const altBoundary = `ec_alt_${crypto.randomBytes(10).toString("hex")}`;
+  const relBoundary = `ec_rel_${crypto.randomBytes(10).toString("hex")}`;
+  const fromHeader = formatFromHeader(mailOptions.from);
+  const domainPart = (fromHeader.match(/@([^>\s]+)/)?.[1] || "gmail.com").toLowerCase();
+  const msgId = `<${crypto.randomUUID()}@${domainPart}>`;
+
+  const headers = [
+    `From: ${fromHeader}`,
+    `To: ${String(mailOptions.to || "").replace(/[\r\n]+/g, " ").trim()}`,
+    `Subject: ${encodeRfc2047Utf8(mailOptions.subject || "")}`,
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: ${msgId}`,
+    "MIME-Version: 1.0",
+  ];
+
+  const altPart = [
+    `--${altBoundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrapBase64Lines(Buffer.from(String(mailOptions.text || ""), "utf8").toString("base64")),
+    `--${altBoundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrapBase64Lines(Buffer.from(String(mailOptions.html || ""), "utf8").toString("base64")),
+    `--${altBoundary}--`,
+  ].join("\r\n");
+
+  if (attachments.length === 0) {
+    return Buffer.from(
+      [
+        ...headers,
+        `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+        "",
+        altPart,
+        "",
+      ].join("\r\n"),
+      "utf8"
+    );
+  }
+
+  const inlineParts = attachments.map((att) => {
+    const cleanFilename = String(att.filename || "pass-qr.png").replace(/["\r\n]/g, "");
+    const cleanCid = String(att.cid || "eventcraft-ticket-qr").replace(/[<> \r\n]/g, "");
+    const buf = Buffer.isBuffer(att.content)
+      ? att.content
+      : Buffer.from(String(att.content || ""), "utf8");
+
+    return [
+      `--${relBoundary}`,
+      `Content-Type: ${att.contentType || "image/png"}; name="${cleanFilename}"`,
+      `Content-Disposition: ${att.contentDisposition || "inline"}; filename="${cleanFilename}"`,
+      "Content-Transfer-Encoding: base64",
+      `Content-ID: <${cleanCid}>`,
+      `X-Attachment-Id: ${cleanCid}`,
+      "",
+      wrapBase64Lines(buf.toString("base64")),
+    ].join("\r\n");
   });
+
+  return Buffer.from(
+    [
+      ...headers,
+      `Content-Type: multipart/related; boundary="${relBoundary}"`,
+      "",
+      `--${relBoundary}`,
+      `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+      "",
+      altPart,
+      ...inlineParts,
+      `--${relBoundary}--`,
+      "",
+    ].join("\r\n"),
+    "utf8"
+  );
 }
 
 async function fetchGmailAccessToken(oauth) {
@@ -150,7 +252,7 @@ async function fetchGmailAccessToken(oauth) {
 
 async function sendViaGmailHttpsApi(mailOptions, oauth) {
   const accessToken = await fetchGmailAccessToken(oauth);
-  const rawBuffer = await buildRawMimeMessage(mailOptions);
+  const rawBuffer = buildRawMimeMessage(mailOptions);
   const encodedRaw = toBase64Url(rawBuffer);
 
   const controller = new AbortController();

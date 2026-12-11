@@ -295,6 +295,12 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
       const rawJson = JSON.parse(seenRequests[1].body);
       assert.ok(typeof rawJson.raw === "string" && rawJson.raw.length > 40);
       assert.ok(!rawJson.raw.includes("+") && !rawJson.raw.includes("/") && !rawJson.raw.includes("="));
+      const decodedMime = Buffer.from(rawJson.raw, "base64url").toString("utf8");
+      assert.ok(decodedMime.includes('From: "EventCraft" <rest-sender@gmail.com>'));
+      assert.ok(decodedMime.includes("Content-Type: multipart/related;"));
+      assert.ok(decodedMime.includes("Content-ID: <eventcraft-ticket-qr>"));
+      assert.ok(decodedMime.includes("X-Attachment-Id: eventcraft-ticket-qr"));
+      assert.ok(decodedMime.includes('Content-Disposition: inline; filename="qr.png"'));
     } finally {
       global.fetch = prevFetch;
       if (prevEmailTransport === undefined) delete process.env.EMAIL_TRANSPORT;
