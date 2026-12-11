@@ -151,9 +151,6 @@ function buildConfirmationEmailContent({
     <title>${escapeHtml(`Registration Confirmed: ${eventName}`)}</title>
   </head>
   <body style="margin:0; padding:0; background-color:#F4F5F7; color:#1F2937; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing:antialiased;">
-    <div style="display:none; max-height:0; overflow:hidden; opacity:0; mso-hide:all;">
-      ${escapeHtml(`Ticket Confirmed (${registrationId}) for ${eventName} — ${scheduleDisplay}.`)}
-    </div>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F4F5F7;">
       <tr>
         <td align="center" style="padding:24px 12px;">
@@ -189,8 +186,8 @@ function buildConfirmationEmailContent({
             </tr>
             <tr>
               <td align="center" style="background-color:#E5B200; padding:10px 20px;">
-                <span style="font-size:15px; line-height:20px; font-weight:800; letter-spacing:0.05em; text-transform:uppercase; color:#111827;">
-                  THANK YOU FOR CHOOSING ${BRAND_NAME.toUpperCase()}
+                <span style="font-size:15px; line-height:20px; font-weight:800; letter-spacing:0.03em; color:#111827;">
+                  Registration Confirmed &mdash; ${BRAND_NAME}
                 </span>
               </td>
             </tr>
@@ -200,7 +197,7 @@ function buildConfirmationEmailContent({
                   Dear ${escapeHtml(recipientName)},
                 </p>
                 <p style="margin:0; font-size:13.5px; line-height:20px; color:#4B5563;">
-                  Your seat has been successfully booked through <strong style="color:#0284C7;">DIGITAL REGISTRATION</strong>.
+                  Your seat for <strong>${escapeHtml(eventName)}</strong> has been confirmed. Please keep this entry pass ready for check-in.
                 </p>
               </td>
             </tr>
@@ -260,35 +257,35 @@ function buildConfirmationEmailContent({
                         <tr>
                           <td style="padding:4px 0 10px; vertical-align:top;">
                             <div style="font-size:13.5px; font-weight:800; color:#1F2937;">
-                              1 Pass
+                              1 Attendee Pass
                             </div>
                             <div style="margin-top:2px; font-size:12px; color:#4B5563;">
                               ${escapeHtml(`${ticketName} • ${organizerName}`)}
                             </div>
                           </td>
                           <td align="right" style="padding:4px 0 10px; vertical-align:top; font-size:13.5px; font-weight:700; color:#1F2937; white-space:nowrap;">
-                            &#8377; 0.00
+                            Complimentary
                           </td>
                         </tr>
                         <tr>
                           <td style="padding:8px 0; border-top:1px solid #E5E7EB; font-size:13px; color:#4B5563;">
-                            Platform Booking Fee (Complimentary)
+                            Registration Fee
                           </td>
                           <td align="right" style="padding:8px 0; border-top:1px solid #E5E7EB; font-size:13px; font-weight:700; color:#1F2937; white-space:nowrap;">
-                            &#8377; 0.00
+                            No Charge
                           </td>
                         </tr>
                         <tr>
                           <td style="padding:12px 0 10px; border-top:1px solid #D1D5DB; vertical-align:middle;">
                             <div style="font-size:14px; font-weight:800; color:#111827;">
-                              Total
+                              Status
                             </div>
                             <div style="margin-top:2px; font-size:12.5px; font-weight:800; color:#374151;">
                               (Registration Id : ${escapeHtml(registrationId)})
                             </div>
                           </td>
-                          <td align="right" style="padding:12px 0 10px; border-top:1px solid #D1D5DB; vertical-align:middle; font-size:18px; font-weight:900; color:#0F766E; white-space:nowrap;">
-                            FREE PASS
+                          <td align="right" style="padding:12px 0 10px; border-top:1px solid #D1D5DB; vertical-align:middle; font-size:16px; font-weight:800; color:#0F766E; white-space:nowrap;">
+                            Confirmed
                           </td>
                         </tr>
                         <tr>
@@ -339,7 +336,7 @@ function buildConfirmationEmailContent({
                     ? `<a href="${escapeHtml(safeMeetingLink)}" target="_blank" rel="noopener noreferrer" style="color:#0F766E; text-decoration:underline; word-break:break-all;">${escapeHtml(locationText)}</a>`
                     : escapeHtml(locationText)
                 }</div>
-                <div><strong>Pass Type :</strong> COMPLIMENTARY PASS (&#8377; 0.00)</div>
+                <div><strong>Pass Type :</strong> Complimentary Entry Pass</div>
               </td>
             </tr>
             <tr>
@@ -350,16 +347,13 @@ function buildConfirmationEmailContent({
                 <p style="margin:0 0 6px;">
                   Present your Registration ID (<strong>${escapeHtml(registrationId)}</strong>) or QR pass at gate check-in. Check-in opens 30 minutes prior to start time.
                 </p>
-                <p style="margin:0 0 6px;">
-                  Student and VIP pass holders may be requested to present a valid college or photo ID at the registration desk.
-                </p>
                 <p style="margin:0 0 10px;">
-                  Organizers reserve the right of admission and seat verification for registered attendees.
+                  Student pass holders may be requested to present a valid student ID at the registration desk.
                 </p>
                 <ul style="margin:0; padding-left:18px; color:#374151;">
-                  <li><strong>IN-PERSON:</strong> Present QR or Registration ID at the venue gate desk.</li>
-                  <li><strong>ONLINE:</strong> Open the verified event access link 10 minutes before session start.</li>
-                  <li><strong>FREE PASS:</strong> Complimentary seat reserved directly for ${escapeHtml(recipientName)}.</li>
+                  <li><strong>In-Person:</strong> Present QR or Registration ID at the venue gate desk.</li>
+                  <li><strong>Online:</strong> Open the verified event access link 10 minutes before session start.</li>
+                  <li><strong>Attendee:</strong> Entry pass reserved for ${escapeHtml(recipientName)}.</li>
                 </ul>
               </td>
             </tr>
@@ -382,9 +376,9 @@ function buildConfirmationEmailContent({
 </html>`;
 
   const text = [
-    `THANK YOU FOR CHOOSING ${BRAND_NAME.toUpperCase()}`,
+    `Registration Confirmed — ${BRAND_NAME}`,
     `Dear ${recipientName},`,
-    `Registration Confirmed: ${eventName}`,
+    `Event: ${eventName}`,
     `Registration Id: ${registrationId}`,
     `Ticket Category: ${ticketName}`,
     `Event Schedule: ${scheduleDisplay}`,
