@@ -38,8 +38,6 @@
 }
 
 .spotlight-card {
-  --bx: 50%;
-  --by: 50%;
   position: relative;
   overflow: hidden;
 
@@ -48,19 +46,10 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    padding: 1.5px;
-    background: radial-gradient(
-      240px circle at var(--bx) var(--by),
-      color-mix(in srgb, var(--accent-primary) 58%, transparent),
-      transparent 58%
-    );
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    mask-composite: exclude;
+    border: 1.5px solid color-mix(in srgb, var(--accent-primary) 42%, transparent);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.28s ease;
+    transition: opacity 0.2s ease;
     z-index: 2;
   }
 
@@ -70,12 +59,10 @@
 }
 
 .tilt-card {
-  transform-style: preserve-3d;
+  transition: transform 0.2s var(--ease-spring), border-color 0.18s ease;
 
   &:hover {
-    will-change: transform;
-    transform: perspective(1000px) rotateX(calc(var(--my, 0) * -2.2deg))
-      rotateY(calc(var(--mx, 0) * 2.2deg)) translateY(-4px);
+    transform: translate3d(0, -3px, 0);
   }
 }
 

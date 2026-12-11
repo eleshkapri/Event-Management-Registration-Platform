@@ -22,10 +22,7 @@
     height: 100%;
     object-fit: cover;
     opacity: 0.28;
-    transform: scale(1.03);
-    animation: ecKenBurns 36s ease-in-out infinite;
-    will-change: transform;
-    backface-visibility: hidden;
+    animation: ecFadeIn 0.45s ease both;
   }
 
   &__scrim {

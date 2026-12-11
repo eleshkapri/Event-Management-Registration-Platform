@@ -122,6 +122,10 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
       CLIENT_ID: process.env.CLIENT_ID,
       CLIENT_SECRET: process.env.CLIENT_SECRET,
       REFRESH_TOKEN: process.env.REFRESH_TOKEN,
+      GOOGLE_USER: process.env.GOOGLE_USER,
+      GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+      GOOGLE_REFRESH_TOKEN: process.env.GOOGLE_REFRESH_TOKEN,
     };
 
     try {
@@ -150,6 +154,23 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
       assert.equal(selected.user, "sender@gmail.com");
       assert.equal(selected.transporter.options.service, "gmail");
       assert.equal(selected.transporter.options.auth.type, "OAuth2");
+
+      delete process.env.EMAIL_USER;
+      delete process.env.CLIENT_ID;
+      delete process.env.CLIENT_SECRET;
+      delete process.env.REFRESH_TOKEN;
+      process.env.GOOGLE_USER = "authrepo@gmail.com";
+      process.env.GOOGLE_CLIENT_ID = "google-client-id";
+      process.env.GOOGLE_CLIENT_SECRET = "google-client-secret";
+      process.env.GOOGLE_REFRESH_TOKEN = "google-refresh-token";
+
+      const authRepoCreds = getOAuth2Credentials();
+      assert.equal(authRepoCreds.ready, true);
+      assert.equal(authRepoCreds.user, "authrepo@gmail.com");
+      delete process.env.GOOGLE_USER;
+      delete process.env.GOOGLE_CLIENT_ID;
+      delete process.env.GOOGLE_CLIENT_SECRET;
+      delete process.env.GOOGLE_REFRESH_TOKEN;
     } finally {
       if (prevFrom === undefined) delete process.env.EMAIL_FROM;
       else process.env.EMAIL_FROM = prevFrom;
