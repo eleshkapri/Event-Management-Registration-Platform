@@ -145,6 +145,13 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
         '"EventCraft" <oauth@gmail.com>'
       );
 
+      // Cloud env dashboards often store literal outer quotes pasted from .env files
+      process.env.EMAIL_FROM = '"EventCraft <oauth@gmail.com>"';
+      assert.equal(
+        resolveSenderAddress({ mode: "gmail-oauth2", host: "gmail", user: "oauth@gmail.com" }),
+        '"EventCraft" <oauth@gmail.com>'
+      );
+
       delete process.env.EMAIL_TRANSPORT;
       process.env.EMAIL_USER = "sender@gmail.com";
       process.env.CLIENT_ID = "client-id-123";

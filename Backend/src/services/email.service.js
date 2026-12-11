@@ -44,8 +44,20 @@ function normalizeSmtpPassword(host, rawPass) {
   return pass;
 }
 
+function unwrapOuterQuotes(value) {
+  let clean = String(value || "").replace(/[\r\n]+/g, " ").trim();
+  while (
+    clean.length >= 2 &&
+    ((clean.startsWith('"') && clean.endsWith('"')) ||
+      (clean.startsWith("'") && clean.endsWith("'")))
+  ) {
+    clean = clean.slice(1, -1).trim();
+  }
+  return clean;
+}
+
 function resolveSenderAddress({ mode, host, user }) {
-  const configuredFrom = String(process.env.EMAIL_FROM || "").trim();
+  const configuredFrom = unwrapOuterQuotes(process.env.EMAIL_FROM || "");
 
   if (mode === "gmail-oauth2" && user) {
     if (
@@ -109,7 +121,7 @@ function encodeRfc2047Utf8(text) {
 }
 
 function formatFromHeader(rawFrom) {
-  const clean = String(rawFrom || "").replace(/[\r\n]+/g, " ").trim();
+  const clean = unwrapOuterQuotes(rawFrom);
   const parsed = clean.match(/^(?:"?([^"<]+)"?\s*)?<([^<>@\s]+@[^<>@\s]+)>$/);
   if (parsed) {
     const displayName = (parsed[1] || "EventCraft").trim().replace(/"/g, "");
