@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Proactive bidirectional scroll-reveal observer:
- * Expanded 140px margins start GPU glide before sections enter viewport,
- * giving visible down + up motion without trailing behind scrolling.
+ * On-screen bidirectional scroll-reveal observer:
+ * Triggers individual card glides just inside the visible viewport (-18px)
+ * so every card animates visibly both when scrolling down and when scrolling up.
  */
 export function useScrollReveal(depsKey = "") {
   useEffect(() => {
@@ -37,14 +37,14 @@ export function useScrollReveal(depsKey = "") {
           syncFromTop(entry.target, entry.isIntersecting, entry.boundingClientRect.top);
         }
       },
-      { threshold: 0.01, rootMargin: "140px 0px 140px 0px" }
+      { threshold: 0.04, rootMargin: "-18px 0px -18px 0px" }
     );
 
     const viewHeight = window.innerHeight;
     const initialRects = elements.map((el) => el.getBoundingClientRect());
     elements.forEach((el, idx) => {
       const rect = initialRects[idx];
-      const inView = rect.top < viewHeight + 120 && rect.bottom > -120;
+      const inView = rect.top < viewHeight - 16 && rect.bottom > 16;
       syncFromTop(el, inView, rect.top);
       observer.observe(el);
     });

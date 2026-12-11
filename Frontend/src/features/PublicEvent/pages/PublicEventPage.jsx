@@ -262,7 +262,7 @@ export default function PublicEventPage() {
 
             <LandingPageRenderer event={event}>
               <section id="public-registration-section" className="public-reg-box">
-                <div className="public-reg-box__head">
+                <div className="public-reg-box__head" data-reveal="true">
                   <div className="public-reg-box__title-group">
                     <span className="public-reg-box__icon" aria-hidden="true">
                       <TicketIcon />
@@ -311,7 +311,7 @@ export default function PublicEventPage() {
                         <span className="step-num">1</span>
                         <strong>Choose Ticket Category (Free)</strong>
                       </div>
-                      {tiers.map((tkt) => {
+                      {tiers.map((tkt, idx) => {
                         const left = Number(
                           tkt.remaining ?? Math.max(0, tkt.quantity - tkt.registeredCount)
                         );
@@ -329,6 +329,8 @@ export default function PublicEventPage() {
                             disabled={soldOut}
                             aria-pressed={isSelected}
                             className={`ticket-tier-option spotlight-card ${isSelected ? "is-selected" : ""}`}
+                            data-reveal="true"
+                            style={{ "--reveal-delay": `${Math.min(idx * 45, 160)}ms` }}
                             onMouseMove={soldOut ? undefined : trackPointerSpotlight}
                             onClick={() => {
                               setSelectedTicketId(tkt.id);
@@ -375,7 +377,13 @@ export default function PublicEventPage() {
                       })}
                     </div>
 
-                    <form className="public-reg-form" onSubmit={handleRegisterSubmit} noValidate>
+                    <form
+                      className="public-reg-form"
+                      data-reveal="true"
+                      style={{ "--reveal-delay": "60ms" }}
+                      onSubmit={handleRegisterSubmit}
+                      noValidate
+                    >
                       <div className="public-reg-step-label">
                         <span className="step-num">2</span>
                         <strong>Attendee Information</strong>

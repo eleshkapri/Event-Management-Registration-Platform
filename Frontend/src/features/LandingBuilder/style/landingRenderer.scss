@@ -884,6 +884,8 @@
     border: 1px solid var(--lp-border);
     padding: 0.24rem 0.6rem;
     border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   h3 {
@@ -1353,7 +1355,7 @@
 
 .lp-info-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
   gap: 1rem;
 
   .info-tile {
@@ -1441,11 +1443,11 @@
     }
 
     strong {
-      font-size: 0.94rem;
+      font-size: clamp(0.84rem, 1.1vw, 0.94rem);
       font-weight: 700;
       line-height: 1.45;
       color: var(--lp-ink);
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
       word-break: break-word;
       max-width: 100%;
     }

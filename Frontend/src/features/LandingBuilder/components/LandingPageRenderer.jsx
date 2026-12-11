@@ -48,7 +48,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
 
   const enabledSections = (config.sections || []).filter((s) => s.enabled !== false);
   const hasSchedule = enabledSections.some((s) => s.type === "schedule");
-  useScrollReveal(`${event?.id}-${enabledSections.length}-${config.templateId}`);
+  useScrollReveal(
+    `${event?.id}-${enabledSections.length}-${config.templateId}-${event?.galleryImages?.length || 0}-${event?.ticketCategories?.length || 0}`
+  );
 
   const heroTemplateClass =
     config.templateId === "summit-split" ? "lp-hero--split" : "lp-hero--editorial";
@@ -200,13 +202,11 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
 
       {/* Dynamic Sections */}
       <div className="lp-sections">
-        {enabledSections.map((sec, idx) => (
+        {enabledSections.map((sec) => (
           <section
             key={sec.id}
             id={`lp-sec-${sec.type}`}
             className="lp-section"
-            data-reveal={previewMode ? undefined : "true"}
-            style={{ "--reveal-delay": `${Math.min(idx * 50, 180)}ms` }}
           >
             <div className="lp-section__head">
               <h2>{sec.title}</h2>
@@ -215,15 +215,16 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
 
             {sec.type === "about" && (
               <div className="lp-about-grid">
-                <div className="lp-about-summary">
+                <div className="lp-about-summary" data-reveal={previewMode ? undefined : "true"}>
                   <p>{sec.data?.summary || event?.description}</p>
                 </div>
                 <ul className="lp-about-callouts">
                   {(sec.data?.callouts || []).map((c, i) => (
                     <li
                       key={i}
-                      className="lp-about-callout stagger-item"
-                      style={{ "--item-idx": i }}
+                      className="lp-about-callout"
+                      data-reveal={previewMode ? undefined : "true"}
+                      style={{ "--reveal-delay": `${Math.min(i * 45, 160)}ms` }}
                       onMouseMove={trackPointerSpotlight}
                     >
                       <span className="lp-about-callout__index" aria-hidden="true">
@@ -247,8 +248,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
                   return (
                     <div
                       key={i}
-                      className="lp-schedule-row stagger-item"
-                      style={{ "--item-idx": i }}
+                      className="lp-schedule-row"
+                      data-reveal={previewMode ? undefined : "true"}
+                      style={{ "--reveal-delay": `${Math.min(i * 40, 160)}ms` }}
                     >
                       <span className="lp-schedule-node" aria-hidden="true">
                         <span className="lp-schedule-node__dot" />
@@ -300,8 +302,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
                   return (
                     <article
                       key={i}
-                      className="lp-speaker-card tilt-card stagger-item"
-                      style={{ "--item-idx": i }}
+                      className="lp-speaker-card tilt-card"
+                      data-reveal={previewMode ? undefined : "true"}
+                      style={{ "--reveal-delay": `${Math.min(i * 55, 165)}ms` }}
                       onMouseMove={trackPointerSpotlight}
                       onMouseLeave={resetPointerSpotlight}
                     >
@@ -335,8 +338,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
                   return (
                     <article
                       key={i}
-                      className="lp-sponsor-tile tilt-card stagger-item"
-                      style={{ "--item-idx": i }}
+                      className="lp-sponsor-tile tilt-card"
+                      data-reveal={previewMode ? undefined : "true"}
+                      style={{ "--reveal-delay": `${Math.min(i * 45, 160)}ms` }}
                       onMouseMove={trackPointerSpotlight}
                       onMouseLeave={resetPointerSpotlight}
                     >
@@ -369,8 +373,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
             {sec.type === "venue" && (
               <div className="lp-info-grid">
                 <div
-                  className="info-tile stagger-item"
-                  style={{ "--item-idx": 0 }}
+                  className="info-tile"
+                  data-reveal={previewMode ? undefined : "true"}
+                  style={{ "--reveal-delay": "0ms" }}
                   onMouseMove={trackPointerSpotlight}
                 >
                   <div className="info-tile__icon" aria-hidden="true">
@@ -382,8 +387,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
                   </strong>
                 </div>
                 <div
-                  className="info-tile stagger-item"
-                  style={{ "--item-idx": 1 }}
+                  className="info-tile"
+                  data-reveal={previewMode ? undefined : "true"}
+                  style={{ "--reveal-delay": "50ms" }}
                   onMouseMove={trackPointerSpotlight}
                 >
                   <div className="info-tile__icon" aria-hidden="true">
@@ -393,8 +399,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
                   <strong>{sec.data?.address || event?.venue || event?.meetingLink}</strong>
                 </div>
                 <div
-                  className="info-tile stagger-item"
-                  style={{ "--item-idx": 2 }}
+                  className="info-tile"
+                  data-reveal={previewMode ? undefined : "true"}
+                  style={{ "--reveal-delay": "100ms" }}
                   onMouseMove={trackPointerSpotlight}
                 >
                   <div className="info-tile__icon" aria-hidden="true">
@@ -415,8 +422,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
                   return (
                     <div
                       key={i}
-                      className={`lp-faq-item stagger-item ${isOpen ? "is-open" : ""}`}
-                      style={{ "--item-idx": i }}
+                      className={`lp-faq-item ${isOpen ? "is-open" : ""}`}
+                      data-reveal={previewMode ? undefined : "true"}
+                      style={{ "--reveal-delay": `${Math.min(i * 45, 160)}ms` }}
                       onMouseMove={trackPointerSpotlight}
                     >
                       <button
@@ -447,8 +455,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
             {sec.type === "contact" && (
               <div className="lp-info-grid">
                 <div
-                  className="info-tile stagger-item"
-                  style={{ "--item-idx": 0 }}
+                  className="info-tile"
+                  data-reveal={previewMode ? undefined : "true"}
+                  style={{ "--reveal-delay": "0ms" }}
                   onMouseMove={trackPointerSpotlight}
                 >
                   <div className="info-tile__icon" aria-hidden="true">
@@ -463,8 +472,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
                   const TileTag = emailHref ? "a" : "div";
                   return (
                     <TileTag
-                      className={`info-tile ${emailHref ? "info-tile--link" : ""} stagger-item`}
-                      style={{ "--item-idx": 1 }}
+                      className={`info-tile ${emailHref ? "info-tile--link" : ""}`}
+                      data-reveal={previewMode ? undefined : "true"}
+                      style={{ "--reveal-delay": "50ms" }}
                       href={emailHref || undefined}
                       onMouseMove={trackPointerSpotlight}
                     >
@@ -478,8 +488,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
                   );
                 })()}
                 <div
-                  className="info-tile stagger-item"
-                  style={{ "--item-idx": 2 }}
+                  className="info-tile"
+                  data-reveal={previewMode ? undefined : "true"}
+                  style={{ "--reveal-delay": "100ms" }}
                   onMouseMove={trackPointerSpotlight}
                 >
                   <div className="info-tile__icon" aria-hidden="true">
@@ -502,7 +513,12 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
             </div>
             <div className="lp-gallery-grid">
               {event.galleryImages.map((imgUrl, idx) => (
-                <figure key={`${imgUrl}-${idx}`} className="lp-gallery-card">
+                <figure
+                  key={`${imgUrl}-${idx}`}
+                  className="lp-gallery-card"
+                  data-reveal={previewMode ? undefined : "true"}
+                  style={{ "--reveal-delay": `${Math.min(idx * 50, 150)}ms` }}
+                >
                   <img
                     src={safeMediaSrc(imgUrl, "/images/hero-auditorium.jpg")}
                     alt={`${event?.name || "Event"} gallery ${idx + 1}`}
