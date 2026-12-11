@@ -63,7 +63,7 @@ export function isSafeHttpUrl(url) {
   return Boolean(sanitizeHttpUrl(url));
 }
 
-function resolveUploadOrigin() {
+export function resolveApiOrigin() {
   const envUrl = typeof import.meta !== "undefined" ? import.meta.env?.VITE_API_URL : "";
   if (envUrl) {
     try {
@@ -71,6 +71,12 @@ function resolveUploadOrigin() {
       if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.origin;
     } catch {
       // fall back safely
+    }
+  }
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host && host !== "localhost" && host !== "127.0.0.1") {
+      return window.location.origin;
     }
   }
   return "http://localhost:3000";
@@ -83,7 +89,7 @@ export function safeMediaSrc(url, fallback = "/images/hero-auditorium.jpg") {
     return trimmed;
   }
   if (trimmed.startsWith("/uploads/") && !trimmed.includes("..")) {
-    return `${resolveUploadOrigin()}${trimmed}`;
+    return `${resolveApiOrigin()}${trimmed}`;
   }
   try {
     const parsed = new URL(trimmed);

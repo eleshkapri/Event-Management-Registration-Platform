@@ -28,7 +28,19 @@ export default defineConfig({
     },
   },
   server: {
+    host: true,
+    port: 5173,
     headers: SECURITY_HEADERS,
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:3000",
+        changeOrigin: false,
+      },
+      "/uploads": {
+        target: "http://127.0.0.1:3000",
+        changeOrigin: false,
+      },
+    },
   },
   preview: {
     headers: SECURITY_HEADERS,

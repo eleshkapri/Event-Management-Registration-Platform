@@ -43,10 +43,23 @@ function apiRateLimiter(req, res, next) {
   return next();
 }
 
+const LOCAL_DEV_ORIGIN_RE =
+  /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
+
+function isAllowedCorsOrigin(origin) {
+  const configured = String(process.env.CLIENT_URL || "http://localhost:5173").trim();
+  if (!origin) return true;
+  if (origin === configured) return true;
+  if (process.env.NODE_ENV !== "production" && LOCAL_DEV_ORIGIN_RE.test(origin)) {
+    return true;
+  }
+  return false;
+}
+
 app.use(securityHeaders);
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    origin: (origin, callback) => callback(null, isAllowedCorsOrigin(origin)),
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],

@@ -201,7 +201,11 @@ async function sendEmail({ to, subject, text, html, attachments = [] }) {
     const info = await transporter.sendMail(mailOptions);
     const previewUrl = nodemailer.getTestMessageUrl(info) || "";
     if (mode !== "json") {
-      console.log(`[EventCraft Mail] Sent (${mode}) messageId=${info.messageId || "ok"}`);
+      const accepted = Array.isArray(info.accepted) ? info.accepted.length : 0;
+      const rejected = Array.isArray(info.rejected) ? info.rejected.length : 0;
+      console.log(
+        `[EventCraft Mail] Sent (${mode}) messageId=${info.messageId || "ok"} accepted=${accepted} rejected=${rejected} response=${info.response || "ok"}`
+      );
       if (previewUrl) {
         console.log(`[EventCraft Mail] Preview URL: ${previewUrl}`);
       }

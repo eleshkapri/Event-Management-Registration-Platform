@@ -231,7 +231,8 @@ export default function RegistrationConfirmation({
                   <strong>Digital Ticket Pass QR (PNG)</strong>
                   <span>
                     Best for check-in. Scanning this QR opens your verified live pass page (
-                    <code>/ticket/{registrationId}</code>) in any phone browser.
+                    <code>{ticketUrl || `/ticket/${registrationId}`}</code>) in any browser on your
+                    network.
                   </span>
                 </div>
                 <div className="download-option-row__btns">

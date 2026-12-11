@@ -1,21 +1,8 @@
 import axios from "axios";
-
-function resolveSafeApiBase() {
-  const envUrl = import.meta.env.VITE_API_URL;
-  if (!envUrl) return "http://localhost:3000";
-  try {
-    const parsed = new URL(envUrl);
-    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-      return parsed.origin;
-    }
-  } catch {
-    // ignore invalid env URL and fall back safely
-  }
-  return "http://localhost:3000";
-}
+import { resolveApiOrigin } from "../utils/security";
 
 const api = axios.create({
-  baseURL: resolveSafeApiBase(),
+  baseURL: resolveApiOrigin(),
   timeout: 10000,
   withCredentials: true,
   headers: {

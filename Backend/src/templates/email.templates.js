@@ -106,61 +106,6 @@ function formatEventModeLabel(mode) {
   return "IN-PERSON";
 }
 
-function buildEventReservationJsonLd({
-  event,
-  registrationId,
-  participantName,
-  ticketName,
-  locationText,
-  safeTicketUrl,
-  organizerName,
-}) {
-  const datePart = /^\d{4}-\d{2}-\d{2}$/.test(String(event?.date || "").trim())
-    ? String(event.date).trim()
-    : "";
-  if (!datePart) return "";
-  const timePart = /^\d{2}:\d{2}$/.test(String(event?.startTime || "").trim())
-    ? String(event.startTime).trim()
-    : "09:00";
-
-  const payload = {
-    "@context": "http://schema.org",
-    "@type": "EventReservation",
-    reservationNumber: String(registrationId || ""),
-    reservationStatus: "http://schema.org/Confirmed",
-    underName: {
-      "@type": "Person",
-      name: String(participantName || "Attendee"),
-    },
-    reservationFor: {
-      "@type": "Event",
-      name: String(event?.name || "EventCraft Pass"),
-      startDate: `${datePart}T${timePart}:00`,
-      location: {
-        "@type": "Place",
-        name: String(locationText || "Event Venue"),
-        address: String(locationText || "Event Venue"),
-      },
-      organizer: {
-        "@type": "Organization",
-        name: String(organizerName || BRAND_NAME),
-      },
-    },
-    reservedTicket: {
-      "@type": "Ticket",
-      name: String(ticketName || "General Admission"),
-      ...(safeTicketUrl ? { url: safeTicketUrl } : {}),
-    },
-  };
-
-  const safeJson = JSON.stringify(payload)
-    .replace(/</g, "\\u003c")
-    .replace(/>/g, "\\u003e")
-    .replace(/&/g, "\\u0026");
-
-  return `<script type="application/ld+json">${safeJson}</script>`;
-}
-
 function buildConfirmationEmailContent({
   participantName,
   event,
@@ -196,16 +141,6 @@ function buildConfirmationEmailContent({
   const venueHeadline =
     event?.mode === "online" ? `${organizerName} — Virtual Hall` : `${locationText}`;
 
-  const schemaScript = buildEventReservationJsonLd({
-    event,
-    registrationId,
-    participantName: recipientName,
-    ticketName,
-    locationText,
-    safeTicketUrl,
-    organizerName,
-  });
-
   const html = `<!doctype html>
 <html lang="en">
   <head>
@@ -214,7 +149,6 @@ function buildConfirmationEmailContent({
     <meta name="x-apple-disable-message-reformatting" />
     <meta name="color-scheme" content="light only" />
     <title>${escapeHtml(`Registration Confirmed: ${eventName}`)}</title>
-    ${schemaScript}
   </head>
   <body style="margin:0; padding:0; background-color:#F4F5F7; color:#1F2937; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing:antialiased;">
     <div style="display:none; max-height:0; overflow:hidden; opacity:0; mso-hide:all;">
@@ -456,7 +390,7 @@ function buildConfirmationEmailContent({
   ].join("\n");
 
   return {
-    subject: `Ticket Booking Confirmation: ${eventName} (${registrationId})`,
+    subject: `Registration Confirmed: ${eventName} (${registrationId})`,
     html,
     text,
   };
