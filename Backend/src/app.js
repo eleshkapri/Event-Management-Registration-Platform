@@ -10,7 +10,11 @@ const adminRouter = require("./routes/admin.routes");
 const { createRateLimiter } = require("./middlewares/rateLimit.middleware");
 const { sanitizeRequestPayload } = require("./middlewares/sanitize.middleware");
 const { UPLOAD_ROOT } = require("./middlewares/upload.middleware");
-const { isAllowedClientOrigin, normalizeOrigin } = require("./utils/security");
+const {
+  hasExplicitAllowedClientOrigin,
+  isAllowedClientOrigin,
+  normalizeOrigin,
+} = require("./utils/security");
 
 const app = express();
 app.disable("x-powered-by");
@@ -53,11 +57,29 @@ function enforceCookieCsrfGuard(req, res, next) {
   );
   if (!hasCookieToken || hasBearerHeader) return next();
 
-  if (req.headers["sec-fetch-site"] === "cross-site") {
-    return res.status(403).json({ message: "Cross-site state-changing request rejected." });
+  // Block sandboxed/opaque origins (e.g. Origin: null from sandboxed iframes).
+  if (req.headers.origin !== undefined && !normalizeOrigin(req.headers.origin)) {
+    return res.status(403).json({ message: "Disallowed request origin." });
   }
 
   const candidateOrigin = normalizeOrigin(req.headers.origin) || normalizeOrigin(req.headers.referer);
+  const fetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
+
+  if (fetchSite === "cross-site") {
+    // Support split-origin deployments (e.g. Vercel frontend -> Render API) only for explicitly
+    // allowlisted origins accompanied by our preflight-protected XHR custom header.
+    const isCustomXhr = String(req.headers["x-requested-with"] || "").toLowerCase() === "xmlhttprequest";
+    if (
+      !candidateOrigin ||
+      !hasExplicitAllowedClientOrigin() ||
+      !isAllowedClientOrigin(candidateOrigin) ||
+      !isCustomXhr
+    ) {
+      return res.status(403).json({ message: "Cross-site state-changing request rejected." });
+    }
+    return next();
+  }
+
   if (candidateOrigin && !isAllowedClientOrigin(candidateOrigin)) {
     return res.status(403).json({ message: "Disallowed request origin." });
   }

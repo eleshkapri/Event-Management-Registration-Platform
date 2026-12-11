@@ -91,10 +91,59 @@ test("Security & Hardening Verification Across Modules 1-10", async (t) => {
         Cookie: orgACookie,
         Origin: "https://evil-attacker.example",
         "Sec-Fetch-Site": "cross-site",
+        "X-Requested-With": "XMLHttpRequest",
       },
       body: JSON.stringify({ name: "CSRF Forged" }),
     });
     assert.equal(csrfCrossSite.status, 403);
+
+    const sandboxNullOrigin = await fetch(`${baseUrl}/api/events`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: orgACookie,
+        Origin: "null",
+        "Sec-Fetch-Site": "cross-site",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+      body: JSON.stringify({ name: "Null Origin Forged" }),
+    });
+    assert.equal(sandboxNullOrigin.status, 403);
+
+    const prevClientUrl = process.env.CLIENT_URL;
+    process.env.CLIENT_URL = "https://eventcraft-platform.example";
+    try {
+      // Plain cross-site HTML form submission without X-Requested-With header must still be rejected
+      const missingHeader = await fetch(`${baseUrl}/api/auth/logout`, {
+        method: "POST",
+        headers: {
+          Cookie: orgACookie,
+          Origin: "https://eventcraft-platform.example",
+          "Sec-Fetch-Site": "cross-site",
+        },
+      });
+      assert.equal(missingHeader.status, 403);
+
+      // Legitimate split-host SPA request from allowlisted CLIENT_URL with XHR header must pass
+      const allowedSplitOriginLogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: orgACookie,
+          Origin: "https://eventcraft-platform.example",
+          "Sec-Fetch-Site": "cross-site",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: JSON.stringify({
+          email: "hello@northstarforum.in",
+          password: "Northstar@2027",
+        }),
+      });
+      assert.equal(allowedSplitOriginLogin.status, 200);
+    } finally {
+      if (prevClientUrl === undefined) delete process.env.CLIENT_URL;
+      else process.env.CLIENT_URL = prevClientUrl;
+    }
   });
 
   await t.test("Prevents cross-tenant /uploads/ file deletion IDOR across organizations", async () => {

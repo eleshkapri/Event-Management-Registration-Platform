@@ -130,6 +130,7 @@ function normalizeOrigin(rawOrigin) {
 function getAllowedClientOrigins() {
   const configuredList = [
     process.env.CLIENT_URL,
+    process.env.FRONTEND_URL,
     process.env.PUBLIC_URL,
     process.env.QR_BASE_URL,
     ...(String(process.env.CORS_ORIGINS || "").split(",")),
@@ -141,6 +142,18 @@ function getAllowedClientOrigins() {
     configuredList.push("http://localhost:5173");
   }
   return new Set(configuredList);
+}
+
+function hasExplicitAllowedClientOrigin() {
+  return [
+    process.env.CLIENT_URL,
+    process.env.FRONTEND_URL,
+    process.env.PUBLIC_URL,
+    process.env.QR_BASE_URL,
+    ...(String(process.env.CORS_ORIGINS || "").split(",")),
+  ]
+    .map((val) => normalizeOrigin(val))
+    .some(Boolean);
 }
 
 function isAllowedClientOrigin(origin) {
@@ -196,6 +209,7 @@ module.exports = {
   sanitizeMediaPath,
   normalizeOrigin,
   isAllowedClientOrigin,
+  hasExplicitAllowedClientOrigin,
   purgeExpiredRateBuckets,
   hashTokenDigest,
   getJwtSecret,
