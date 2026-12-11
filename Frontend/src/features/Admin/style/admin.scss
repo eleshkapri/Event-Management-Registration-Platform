@@ -110,6 +110,50 @@
     color: var(--text-muted);
     line-height: 1.4;
   }
+
+  &__icon {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-md);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+    transition: transform 0.28s var(--ease-spring), background-color 0.2s ease;
+
+    svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    &--teal {
+      background: var(--accent-secondary-soft);
+      color: var(--accent-secondary);
+    }
+
+    &--neutral {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+  }
+
+  &:hover &__icon {
+    transform: scale(1.08) rotate(-4deg);
+  }
+}
+
+.admin-alert {
+  padding: 0.78rem 1rem;
+  border-radius: var(--radius-md);
+  font-size: 0.86rem;
+  font-weight: 500;
+  margin-bottom: 1.25rem;
+
+  &--error {
+    background: var(--status-danger-bg);
+    color: var(--status-danger-text);
+  }
 }
 
 .admin-controls {
@@ -120,6 +164,58 @@
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
+}
+
+.admin-tabs {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--bg-subtle);
+  padding: 0.28rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  gap: 0.25rem;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  button {
+    appearance: none;
+    white-space: nowrap;
+    border: none;
+    background: transparent;
+    padding: 0.48rem 0.92rem;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-sans);
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition:
+      background-color 0.18s ease,
+      color 0.18s ease,
+      box-shadow 0.18s ease,
+      transform 0.16s var(--ease-spring);
+
+    &:hover:not(.is-active) {
+      color: var(--text-primary);
+      background: color-mix(in srgb, var(--bg-surface) 55%, transparent);
+    }
+
+    &.is-active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-xs);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 2px;
+    }
+  }
 }
 
 .admin-filters {
@@ -384,6 +480,19 @@
 @media (max-width: 480px) {
   .admin-kpis {
     grid-template-columns: 1fr;
+  }
+
+  .admin-tabs {
+    width: 100%;
+    flex-wrap: wrap;
+    overflow-x: visible;
+
+    button {
+      flex: 1 1 auto;
+      text-align: center;
+      white-space: normal;
+      padding: 0.48rem 0.7rem;
+    }
   }
 
   .admin-mobile-card__grid {

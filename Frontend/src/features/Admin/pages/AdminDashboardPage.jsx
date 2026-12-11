@@ -201,7 +201,7 @@ export default function AdminDashboardPage() {
 
       <main className="admin-main">
         {error && (
-          <div className="auth-panel__alert auth-panel__alert--error" style={{ marginBottom: "1.25rem" }}>
+          <div className="admin-alert admin-alert--error">
             {error}
           </div>
         )}
@@ -215,7 +215,7 @@ export default function AdminDashboardPage() {
                 {stats.activeOrganizations} active &bull; {stats.inactiveOrganizations} suspended
               </div>
             </div>
-            <div className="kpi-card__icon">
+            <div className="admin-kpi-card__icon">
               <BuildingIcon />
             </div>
           </article>
@@ -228,7 +228,7 @@ export default function AdminDashboardPage() {
                 {stats.publishedEvents} live &bull; {stats.takenDownEvents} taken down
               </div>
             </div>
-            <div className="kpi-card__icon kpi-card__icon--teal">
+            <div className="admin-kpi-card__icon admin-kpi-card__icon--teal">
               <CalendarIcon />
             </div>
           </article>
@@ -241,7 +241,7 @@ export default function AdminDashboardPage() {
                 {stats.recordedRegistrations} ticket records persisted
               </div>
             </div>
-            <div className="kpi-card__icon">
+            <div className="admin-kpi-card__icon">
               <UsersIcon />
             </div>
           </article>
@@ -256,14 +256,14 @@ export default function AdminDashboardPage() {
                 {stats.takenDownEvents} event takedowns &bull; {stats.inactiveOrganizations} org blocks
               </div>
             </div>
-            <div className="kpi-card__icon kpi-card__icon--neutral">
+            <div className="admin-kpi-card__icon admin-kpi-card__icon--neutral">
               <ShieldIcon />
             </div>
           </article>
         </section>
 
         <section className="card admin-controls" aria-label="View switch and filters">
-          <div className="dash-tabs" role="tablist">
+          <div className="admin-tabs" role="tablist">
             <button
               type="button"
               role="tab"
