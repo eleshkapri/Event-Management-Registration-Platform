@@ -24,6 +24,8 @@ const CreateEventPage = lazy(() => import("../features/Events/pages/CreateEventP
 const EventManagePage = lazy(() => import("../features/Events/pages/EventManagePage"));
 const PublicEventPage = lazy(() => import("../features/PublicEvent/pages/PublicEventPage"));
 const TicketPassPage = lazy(() => import("../features/PublicEvent/pages/TicketPassPage"));
+const AdminLoginPage = lazy(() => import("../features/Admin/pages/AdminLoginPage"));
+const AdminDashboardPage = lazy(() => import("../features/Admin/pages/AdminDashboardPage"));
 
 export function LoginRoute() {
   return (
@@ -77,6 +79,22 @@ export function TicketPassRoute() {
   return (
     <Suspense fallback={<PageFallback />}>
       <TicketPassPage />
+    </Suspense>
+  );
+}
+
+export function AdminLoginRoute() {
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <AdminLoginPage />
+    </Suspense>
+  );
+}
+
+export function AdminDashboardRoute() {
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <AdminDashboardPage />
     </Suspense>
   );
 }

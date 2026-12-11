@@ -38,6 +38,14 @@ export async function loginOrganization({ email, password }) {
   return res.data;
 }
 
+export async function loginAdmin({ email, password }) {
+  const res = await api.post("/api/admin/login", { email, password });
+  if (res.data?.token) {
+    localStorage.setItem("eventcraft_token", res.data.token);
+  }
+  return res.data;
+}
+
 export async function logoutOrganization() {
   try {
     await api.post("/api/auth/logout");

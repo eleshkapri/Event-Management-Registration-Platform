@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   getMe,
+  loginAdmin,
   loginOrganization,
   logoutOrganization,
   registerOrganization,
@@ -56,6 +57,17 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const handleAdminLogin = async ({ email, password }) => {
+    setLoading(true);
+    try {
+      const data = await loginAdmin({ email, password });
+      setOrganization(data.organization);
+      return data.organization;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleRegister = async (formValues) => {
     setLoading(true);
     try {
@@ -80,6 +92,7 @@ export function AuthProvider({ children }) {
         initializing,
         loading,
         handleLogin,
+        handleAdminLogin,
         handleRegister,
         handleLogout,
       }}

@@ -165,6 +165,8 @@ async function getMeController(req, res) {
 }
 
 module.exports = {
+  getCookieOptions,
+  issueToken,
   registerOrganizationController,
   loginOrganizationController,
   logoutOrganizationController,

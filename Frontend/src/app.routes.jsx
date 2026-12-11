@@ -1,5 +1,7 @@
 import { createBrowserRouter, Navigate } from "react-router";
 import {
+  AdminDashboardRoute,
+  AdminLoginRoute,
   CreateEventRoute,
   DashboardRoute,
   EventManageRoute,
@@ -39,5 +41,14 @@ export const router = createBrowserRouter([
   },
   { path: "/event/:slug", element: <PublicEventRoute /> },
   { path: "/ticket/:registrationId", element: <TicketPassRoute /> },
+  { path: "/admin/login", element: <AdminLoginRoute /> },
+  {
+    path: "/admin",
+    element: (
+      <Protected requireAdmin>
+        <AdminDashboardRoute />
+      </Protected>
+    ),
+  },
   { path: "*", element: <Navigate to="/" replace /> },
 ]);

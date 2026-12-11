@@ -401,6 +401,32 @@ async function seedNorthstarPortfolio(orgId) {
   ]);
 }
 
+async function seedPlatformAdmin() {
+  if (process.env.NODE_ENV === "production") return null;
+
+  const adminEmail = String(process.env.ADMIN_EMAIL || "admin@eventcraft.in")
+    .toLowerCase()
+    .trim();
+  const adminPassword = process.env.ADMIN_PASSWORD || "AdminCraft@2027";
+
+  let adminAccount = await Organization.findOne({ email: adminEmail });
+  if (!adminAccount) {
+    const adminHash = await bcrypt.hash(adminPassword, 12);
+    adminAccount = await Organization.create({
+      name: "EventCraft Platform Admin",
+      email: adminEmail,
+      phone: "+91 98114 00001",
+      password: adminHash,
+      logoUrl: "",
+      description:
+        "Platform administration account for organization lifecycle governance, event moderation, and safety.",
+      role: "admin",
+      isActive: true,
+    });
+  }
+  return adminAccount;
+}
+
 async function seedDemoOrganization() {
   if (process.env.NODE_ENV === "production") return;
 
@@ -421,6 +447,7 @@ async function seedDemoOrganization() {
   }
 
   await seedNorthstarPortfolio(demoOrg._id);
+  await seedPlatformAdmin();
 }
 
-module.exports = { seedDemoOrganization, seedNorthstarPortfolio };
+module.exports = { seedDemoOrganization, seedNorthstarPortfolio, seedPlatformAdmin };

@@ -22,7 +22,8 @@ export default function Login() {
   const successMessage = location.state?.message;
 
   if (!initializing && organization) {
-    return <Navigate to={redirectTo} replace />;
+    const destination = organization.role === "admin" ? "/admin" : redirectTo;
+    return <Navigate to={destination} replace />;
   }
 
   const onSubmit = async (e) => {
@@ -170,6 +171,9 @@ export default function Login() {
 
           <p className="auth-panel__footer">
             New organization? <Link to="/register">Register your organization</Link>
+          </p>
+          <p className="auth-panel__footer" style={{ marginTop: "0.55rem" }}>
+            Platform administrator? <Link to="/admin/login">Open Admin Portal</Link>
           </p>
         </div>
       </section>

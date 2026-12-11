@@ -92,6 +92,6 @@ test("Module 2 Organization Dashboard API & Cross-Org Isolation", async (t) => {
     assert.equal(body.stats.totalRegistrations, 0);
     assert.deepEqual(body.events, []);
     assert.deepEqual(body.recentRegistrations, []);
-    assert.equal(await Organization.countDocuments(), 2);
+    assert.equal(await Organization.countDocuments({ role: "org" }), 2);
   });
 });

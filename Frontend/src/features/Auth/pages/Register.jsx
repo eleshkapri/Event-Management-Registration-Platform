@@ -33,7 +33,7 @@ export default function Register() {
   }, [logoPreviewUrl]);
 
   if (!initializing && organization) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={organization.role === "admin" ? "/admin" : "/"} replace />;
   }
 
   const updateField = (key, value) => {

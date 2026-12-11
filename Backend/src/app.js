@@ -6,6 +6,7 @@ const dashboardRouter = require("./routes/dashboard.routes");
 const eventRouter = require("./routes/event.routes");
 const publicRouter = require("./routes/public.routes");
 const uploadRouter = require("./routes/upload.routes");
+const adminRouter = require("./routes/admin.routes");
 const { sanitizeRequestPayload } = require("./middlewares/sanitize.middleware");
 const { UPLOAD_ROOT } = require("./middlewares/upload.middleware");
 
@@ -69,7 +70,7 @@ app.use(
 app.use("/api", apiRateLimiter);
 
 app.get("/api/health", (_req, res) => {
-  res.status(200).json({ status: "ok", stage: "module-9-management" });
+  res.status(200).json({ status: "ok", stage: "module-10-admin" });
 });
 
 app.use("/api/auth", authRouter);
@@ -77,6 +78,7 @@ app.use("/api/dashboard", dashboardRouter);
 app.use("/api/events", eventRouter);
 app.use("/api/public", publicRouter);
 app.use("/api/uploads", uploadRouter);
+app.use("/api/admin", adminRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ message: "Endpoint not found." });
