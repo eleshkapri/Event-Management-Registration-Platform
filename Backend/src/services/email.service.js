@@ -80,6 +80,9 @@ function resolveSenderAddress({ mode, host, user }) {
   return configuredFrom || (user ? `"EventCraft" <${user}>` : '"EventCraft" <noreply@eventcraft.local>');
 }
 
+let cachedTransportKey = "";
+let cachedTransportEntry = null;
+
 function createEmailTransporter() {
   if (process.env.EMAIL_TRANSPORT === "json") {
     return {
@@ -92,7 +95,12 @@ function createEmailTransporter() {
 
   const oauth = getOAuth2Credentials();
   if (oauth.ready) {
-    return {
+    const key = `oauth2:${oauth.user}:${oauth.clientId}:${oauth.clientSecret}:${oauth.refreshToken}`;
+    if (cachedTransportEntry && cachedTransportKey === key) {
+      return cachedTransportEntry;
+    }
+    cachedTransportKey = key;
+    cachedTransportEntry = {
       transporter: nodemailer.createTransport({
         service: "gmail",
         auth: {
@@ -112,6 +120,7 @@ function createEmailTransporter() {
       host: "gmail",
       user: oauth.user,
     };
+    return cachedTransportEntry;
   }
 
   const host = String(process.env.SMTP_HOST || "").trim();
@@ -120,7 +129,12 @@ function createEmailTransporter() {
   const pass = normalizeSmtpPassword(host, process.env.SMTP_PASS);
 
   if (isConfiguredSecret(host) && isConfiguredSecret(user) && isConfiguredSecret(pass)) {
-    return {
+    const key = `smtp:${host}:${port}:${user}:${pass}`;
+    if (cachedTransportEntry && cachedTransportKey === key) {
+      return cachedTransportEntry;
+    }
+    cachedTransportKey = key;
+    cachedTransportEntry = {
       transporter: nodemailer.createTransport({
         host,
         port,
@@ -136,6 +150,7 @@ function createEmailTransporter() {
       host,
       user,
     };
+    return cachedTransportEntry;
   }
 
   return {
