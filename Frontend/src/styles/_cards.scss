@@ -39,23 +39,6 @@
 
 .spotlight-card {
   position: relative;
-  overflow: hidden;
-
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    border: 1.5px solid color-mix(in srgb, var(--accent-primary) 42%, transparent);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s ease;
-    z-index: 2;
-  }
-
-  &:hover::before {
-    opacity: 1;
-  }
 }
 
 .tilt-card {
@@ -76,6 +59,9 @@
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: 0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
 
   &--published,
   &--confirmed,

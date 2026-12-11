@@ -3,7 +3,6 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { ExternalLinkIcon, EyeIcon } from "../../../components/Icons";
 import ThemeToggle from "../../../components/ThemeToggle";
 import { safeInternalPath, sanitizeText } from "../../../utils/security";
-import { trackPointerSpotlight } from "../../../utils/spotlight";
 import { useAuth } from "../hooks/useAuth";
 import "../style/auth.scss";
 
@@ -109,7 +108,7 @@ export default function Login() {
           <ThemeToggle />
         </div>
 
-        <div className="auth-panel__box spotlight-card anim-enter" onMouseMove={trackPointerSpotlight}>
+        <div className="auth-panel__box anim-enter">
           <div className="auth-panel__header">
             <h1>Sign in to your organization</h1>
             <p>Manage your event pages, registration forms, and attendee check-ins.</p>

@@ -3,7 +3,6 @@ import { Link, Navigate, useNavigate } from "react-router";
 import { EyeIcon, UploadCloudIcon } from "../../../components/Icons";
 import ThemeToggle from "../../../components/ThemeToggle";
 import { sanitizeText, validateImageWithSignature } from "../../../utils/security";
-import { trackPointerSpotlight } from "../../../utils/spotlight";
 import { useAuth } from "../hooks/useAuth";
 import "../style/auth.scss";
 
@@ -148,7 +147,7 @@ export default function Register() {
           <ThemeToggle />
         </div>
 
-        <div className="auth-panel__box spotlight-card anim-enter" onMouseMove={trackPointerSpotlight}>
+        <div className="auth-panel__box anim-enter">
           <div className="auth-panel__header">
             <h1>Register your organization</h1>
             <p>Fill out your organization profile to open your event dashboard.</p>

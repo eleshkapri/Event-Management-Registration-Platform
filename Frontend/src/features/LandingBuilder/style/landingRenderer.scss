@@ -213,6 +213,7 @@
     border-radius: 999px;
     padding: 0.36rem 0.78rem;
     font-size: 0.8rem;
+    line-height: 1.35;
     font-weight: 500;
     color: var(--lp-muted);
     display: inline-flex;
@@ -235,6 +236,7 @@
       content: "";
       width: 5px;
       height: 5px;
+      flex-shrink: 0;
       border-radius: 50%;
       background: var(--lp-accent);
     }
@@ -259,6 +261,7 @@
 .lp-meta-card {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 0.82rem;
   padding: 0.72rem 1rem 0.72rem 0.75rem;
   border-radius: var(--radius-lg);
@@ -457,22 +460,6 @@
 
 @mixin lp-card-spotlight($size: 240px) {
   position: relative;
-  overflow: hidden;
-
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    border: 1.5px solid color-mix(in srgb, var(--lp-primary) 36%, transparent);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s ease;
-  }
-
-  &:hover::before {
-    opacity: 1;
-  }
 }
 
 .lp-about-grid {
