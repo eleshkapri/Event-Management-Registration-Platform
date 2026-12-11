@@ -66,7 +66,7 @@ export default function Login() {
   return (
     <div className="auth-page">
       <section className="auth-showcase">
-        <img src="/images/hero-auditorium.jpg" alt="" className="auth-showcase__bg" />
+        <img src="/images/hero-auditorium.jpg" alt="" className="auth-showcase__bg" decoding="async" />
         <div className="auth-showcase__scrim" />
 
         <div className="auth-showcase__inner">

@@ -259,7 +259,12 @@ export default function DashboardPage() {
                     onMouseMove={trackPointerSpotlight}
                   >
                     <div className="event-row-card__media">
-                      <img src={safeMediaSrc(ev.bannerUrl, "/images/hero-auditorium.jpg")} alt={ev.name} />
+                      <img
+                        src={safeMediaSrc(ev.bannerUrl, "/images/hero-auditorium.jpg")}
+                        alt={ev.name}
+                        loading="lazy"
+                        decoding="async"
+                      />
                     </div>
 
                     <div className="event-row-card__body">

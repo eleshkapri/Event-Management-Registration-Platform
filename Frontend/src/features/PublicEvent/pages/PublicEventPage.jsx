@@ -1,4 +1,40 @@
 import { useEffect, useState } from "react";
+
+function BackToTopButton() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    let rafId = 0;
+    const syncVisibility = () => {
+      rafId = 0;
+      const shouldShow = window.scrollY > 420;
+      setVisible((prev) => (prev === shouldShow ? prev : shouldShow));
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = requestAnimationFrame(syncVisibility);
+    };
+    syncVisibility();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <button
+      type="button"
+      className="btn btn--secondary btn--sm public-back-top anim-scale"
+      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      aria-label="Scroll back to top"
+    >
+      <ArrowUpIcon />
+      <span>Top</span>
+    </button>
+  );
+}
 import { Link, useParams } from "react-router";
 import {
   ArrowRightIcon,
@@ -33,7 +69,6 @@ export default function PublicEventPage() {
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
-  const [showBackTop, setShowBackTop] = useState(false);
 
   const loading = loadedSlug !== slug;
 
@@ -63,13 +98,6 @@ export default function PublicEventPage() {
       cancelled = true;
     };
   }, [slug, refreshTick]);
-
-  useEffect(() => {
-    const onScroll = () => setShowBackTop(window.scrollY > 420);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
 
   if (loading) {
     return (
@@ -389,17 +417,7 @@ export default function PublicEventPage() {
         )}
       </main>
 
-      {showBackTop && !confirmation && (
-        <button
-          type="button"
-          className="btn btn--secondary btn--sm public-back-top anim-scale"
-          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          aria-label="Scroll back to top"
-        >
-          <ArrowUpIcon />
-          <span>Top</span>
-        </button>
-      )}
+      {!confirmation && <BackToTopButton />}
 
       <Toast />
     </div>

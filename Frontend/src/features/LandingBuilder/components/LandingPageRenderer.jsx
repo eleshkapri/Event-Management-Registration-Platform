@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   ArrowRightIcon,
   BuildingIcon,
@@ -22,7 +22,7 @@ import { safeEmailHref, safeMediaSrc } from "../../../utils/security";
 import { resetPointerSpotlight, trackPointerSpotlight } from "../../../utils/spotlight";
 import "../style/landingRenderer.scss";
 
-export default function LandingPageRenderer({
+const LandingPageRenderer = memo(function LandingPageRenderer({
   event,
   previewMode = false,
   onRegisterClick,
@@ -67,7 +67,10 @@ export default function LandingPageRenderer({
   };
 
   const heroHeadline = String(config.heroHeadline || event?.name || "");
-  const heroWords = heroHeadline.trim().split(/\s+/).filter(Boolean);
+  const heroWords = useMemo(
+    () => heroHeadline.trim().split(/\s+/).filter(Boolean),
+    [heroHeadline]
+  );
 
   return (
     <div
@@ -95,6 +98,7 @@ export default function LandingPageRenderer({
                 src={safeMediaSrc(event.logoUrl, "")}
                 alt={organizerName || event?.name || "Event emblem"}
                 className="lp-hero__emblem"
+                decoding="async"
               />
             ) : (
               <span className="eyebrow-dot" />
@@ -178,6 +182,7 @@ export default function LandingPageRenderer({
             <img
               src={safeMediaSrc(event?.bannerUrl, "/images/hero-auditorium.jpg")}
               alt={event?.name || "Event Banner"}
+              decoding="async"
             />
           </div>
           {config.templateId !== "summit-split" && (
@@ -501,6 +506,8 @@ export default function LandingPageRenderer({
                   <img
                     src={safeMediaSrc(imgUrl, "/images/hero-auditorium.jpg")}
                     alt={`${event?.name || "Event"} gallery ${idx + 1}`}
+                    loading="lazy"
+                    decoding="async"
                   />
                 </figure>
               ))}
@@ -513,4 +520,6 @@ export default function LandingPageRenderer({
       </div>
     </div>
   );
-}
+});
+
+export default LandingPageRenderer;

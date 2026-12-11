@@ -22,14 +22,10 @@
     height: 100%;
     object-fit: cover;
     opacity: 0.28;
-    filter: saturate(0.95);
     transform: scale(1.03);
-    animation: ecKenBurns 24s ease-in-out infinite;
-    transition: transform 8s ease;
-  }
-
-  &:hover &__bg {
-    transform: scale(1.06);
+    animation: ecKenBurns 36s ease-in-out infinite;
+    will-change: transform;
+    backface-visibility: hidden;
   }
 
   &__scrim {
@@ -100,8 +96,7 @@
     position: relative;
     z-index: 2;
     margin-top: 2rem;
-    background: rgba(255, 255, 255, 0.08);
-    backdrop-filter: blur(14px);
+    background: rgba(24, 21, 18, 0.78);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: var(--radius-xl);
     padding: 1.15rem 1.3rem;

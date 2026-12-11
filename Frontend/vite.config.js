@@ -9,6 +9,24 @@ const SECURITY_HEADERS = {
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              test: /[\\/]node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
+            },
+            {
+              name: "vendor-axios",
+              test: /[\\/]node_modules[\\/]axios[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     headers: SECURITY_HEADERS,
   },

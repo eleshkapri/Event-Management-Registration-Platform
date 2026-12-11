@@ -109,7 +109,7 @@ export default function Register() {
   return (
     <div className="auth-page">
       <section className="auth-showcase">
-        <img src="/images/workshop-table.jpg" alt="" className="auth-showcase__bg" />
+        <img src="/images/workshop-table.jpg" alt="" className="auth-showcase__bg" decoding="async" />
         <div className="auth-showcase__scrim" />
 
         <div className="auth-showcase__inner">

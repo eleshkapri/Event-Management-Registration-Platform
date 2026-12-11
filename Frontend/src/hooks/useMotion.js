@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Bidirectional scroll-reveal observer:
- * Elements glide into place both when scrolling DOWN and when scrolling back UP.
+ * Bidirectional scroll-reveal observer without synchronous per-frame reflows.
  */
 export function useScrollReveal(depsKey = "") {
   useEffect(() => {
@@ -14,15 +13,14 @@ export function useScrollReveal(depsKey = "") {
       return undefined;
     }
 
-    const syncVisibility = (el, isVisible) => {
+    const syncFromTop = (el, isVisible, top) => {
       if (isVisible) {
         el.classList.add("is-revealed");
         el.classList.remove("is-above", "is-below");
         return;
       }
-      const rect = el.getBoundingClientRect();
       el.classList.remove("is-revealed");
-      if (rect.top < 0) {
+      if (top < 0) {
         el.classList.add("is-above");
         el.classList.remove("is-below");
       } else {
@@ -33,17 +31,19 @@ export function useScrollReveal(depsKey = "") {
 
     const observer = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          syncVisibility(entry.target, entry.isIntersecting);
-        });
+        for (const entry of entries) {
+          syncFromTop(entry.target, entry.isIntersecting, entry.boundingClientRect.top);
+        }
       },
-      { threshold: 0.05, rootMargin: "40px 0px -24px 0px" }
+      { threshold: 0.04, rootMargin: "40px 0px -20px 0px" }
     );
 
-    elements.forEach((el) => {
-      const rect = el.getBoundingClientRect();
-      const inView = rect.top < window.innerHeight * 0.96 && rect.bottom > 0;
-      syncVisibility(el, inView);
+    const viewHeight = window.innerHeight;
+    const initialRects = elements.map((el) => el.getBoundingClientRect());
+    elements.forEach((el, idx) => {
+      const rect = initialRects[idx];
+      const inView = rect.top < viewHeight * 0.96 && rect.bottom > 0;
+      syncFromTop(el, inView, rect.top);
       observer.observe(el);
     });
 
@@ -52,39 +52,71 @@ export function useScrollReveal(depsKey = "") {
 }
 
 /**
- * Continuous scroll progress driver for bidirectional hero parallax, zoom, and top scroll rail.
+ * Scroll progress driver scoped directly to the scroll rail and hero wrapper
+ * (avoids setting CSS variables on documentElement or reading scrollHeight every frame).
  */
 export function useScrollProgress(containerRef) {
   useEffect(() => {
     const target = containerRef?.current || window;
     let rafId = 0;
+    let cachedMaxScroll = 1;
+    let lastHeroP = -1;
+
+    const measureScrollBounds = () => {
+      const el = containerRef?.current;
+      cachedMaxScroll = el
+        ? Math.max(1, el.scrollHeight - el.clientHeight)
+        : Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    };
 
     const update = () => {
       rafId = 0;
       const el = containerRef?.current;
+      const scope = el || document;
       const y = el ? el.scrollTop : window.scrollY;
-      const maxScroll = el
-        ? Math.max(1, el.scrollHeight - el.clientHeight)
-        : Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-
-      const host = el || document.documentElement;
-      const clampedY = Math.min(Math.max(y, 0), 900);
-      const progress = Math.min(1, Math.max(0, y / maxScroll));
+      const progress = Math.min(1, Math.max(0, y / cachedMaxScroll));
       const heroProgress = Math.min(1, Math.max(0, y / 620));
 
-      host.style.setProperty("--scroll-y", `${clampedY}`);
-      host.style.setProperty("--scroll-p", progress.toFixed(4));
-      host.style.setProperty("--hero-p", heroProgress.toFixed(4));
+      const railFill = scope.querySelector(".lp-scroll-rail__fill");
+      if (railFill) {
+        railFill.style.transform = `scaleX(${progress.toFixed(4)})`;
+      }
+
+      const heroRounded = Number(heroProgress.toFixed(4));
+      if (heroRounded !== lastHeroP) {
+        lastHeroP = heroRounded;
+        const heroEl = scope.querySelector(".lp-hero");
+        if (heroEl) {
+          heroEl.style.setProperty("--hero-p", String(heroRounded));
+        }
+      }
     };
 
     const onScroll = () => {
       if (!rafId) rafId = requestAnimationFrame(update);
     };
 
+    const onResize = () => {
+      measureScrollBounds();
+      onScroll();
+    };
+
+    measureScrollBounds();
     update();
+
     target.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(onResize);
+      resizeObserver.observe(containerRef?.current || document.body);
+    }
+
     return () => {
       target.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+      if (resizeObserver) resizeObserver.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, [containerRef]);

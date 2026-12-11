@@ -4,13 +4,14 @@
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
-  transition:
-    transform 0.28s var(--ease-spring),
-    border-color 0.22s ease,
-    box-shadow 0.28s var(--ease-spring);
+  transition: border-color 0.2s ease;
 
   &--interactive {
     overflow: hidden;
+    transition:
+      transform 0.24s var(--ease-spring),
+      border-color 0.2s ease,
+      box-shadow 0.24s var(--ease-spring);
 
     &::after {
       content: "";
@@ -70,9 +71,9 @@
 
 .tilt-card {
   transform-style: preserve-3d;
-  will-change: transform;
 
   &:hover {
+    will-change: transform;
     transform: perspective(1000px) rotateX(calc(var(--my, 0) * -2.2deg))
       rotateY(calc(var(--mx, 0) * 2.2deg)) translateY(-4px);
   }

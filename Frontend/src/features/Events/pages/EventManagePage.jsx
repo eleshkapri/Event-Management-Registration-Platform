@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   BuildingIcon,
@@ -18,12 +18,12 @@ import OrgShell from "../../../components/OrgShell";
 import { usePlatform } from "../../../context/platformContext";
 import { formatEventDate, formatTimeRange, getCalendarParts } from "../../../utils/format";
 import { trackPointerSpotlight } from "../../../utils/spotlight";
-import FormBuilderTab from "../../FormBuilder/components/FormBuilderTab";
-import LandingBuilderTab from "../../LandingBuilder/components/LandingBuilderTab";
-import TicketsTab from "../../Tickets/components/TicketsTab";
-import AnalyticsOverviewTab from "../components/AnalyticsOverviewTab";
-import EventDetailsTab from "../components/EventDetailsTab";
-import ParticipantsTab from "../components/ParticipantsTab";
+const FormBuilderTab = lazy(() => import("../../FormBuilder/components/FormBuilderTab"));
+const LandingBuilderTab = lazy(() => import("../../LandingBuilder/components/LandingBuilderTab"));
+const TicketsTab = lazy(() => import("../../Tickets/components/TicketsTab"));
+const AnalyticsOverviewTab = lazy(() => import("../components/AnalyticsOverviewTab"));
+const EventDetailsTab = lazy(() => import("../components/EventDetailsTab"));
+const ParticipantsTab = lazy(() => import("../components/ParticipantsTab"));
 import {
   deleteEventById,
   getEventDetails,
@@ -339,20 +339,26 @@ export default function EventManagePage() {
       </nav>
 
       <div key={activeTab} className="anim-fade">
-        {activeTab === "overview" && <AnalyticsOverviewTab event={event} />}
-        {activeTab === "builder" && (
-          <LandingBuilderTab key={event.id} event={event} onEventUpdated={setEvent} />
-        )}
-        {activeTab === "form" && (
-          <FormBuilderTab key={event.id} event={event} onEventUpdated={setEvent} />
-        )}
-        {activeTab === "tickets" && (
-          <TicketsTab key={event.id} event={event} onEventUpdated={setEvent} />
-        )}
-        {activeTab === "participants" && <ParticipantsTab event={event} />}
-        {activeTab === "details" && (
-          <EventDetailsTab key={event.id} event={event} onEventUpdated={setEvent} />
-        )}
+        <Suspense
+          fallback={
+            <div className="card event-row-card--skeleton" style={{ height: 280 }} aria-hidden="true" />
+          }
+        >
+          {activeTab === "overview" && <AnalyticsOverviewTab event={event} />}
+          {activeTab === "builder" && (
+            <LandingBuilderTab key={event.id} event={event} onEventUpdated={setEvent} />
+          )}
+          {activeTab === "form" && (
+            <FormBuilderTab key={event.id} event={event} onEventUpdated={setEvent} />
+          )}
+          {activeTab === "tickets" && (
+            <TicketsTab key={event.id} event={event} onEventUpdated={setEvent} />
+          )}
+          {activeTab === "participants" && <ParticipantsTab event={event} />}
+          {activeTab === "details" && (
+            <EventDetailsTab key={event.id} event={event} onEventUpdated={setEvent} />
+          )}
+        </Suspense>
       </div>
 
       {confirmDeleteOpen && (
