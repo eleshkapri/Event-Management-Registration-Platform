@@ -12,7 +12,7 @@ export function subscribeUnauthorized(listener) {
 
 const api = axios.create({
   baseURL: resolveApiOrigin(),
-  timeout: 12000,
+  timeout: 45000,
   withCredentials: true,
   headers: {
     "X-Requested-With": "XMLHttpRequest",

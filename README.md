@@ -484,5 +484,6 @@ npm audit --omit=dev
 ## 14. Submission Links
 
 - **GitHub Repository**: https://github.com/eleshkapri/Event-Management-Registration-Platform
-- **Live Deployment URL**: *Pending deployment — ready for Vercel (Frontend) + Render/Railway (Backend) + MongoDB Atlas*
-- **Walkthrough Demo Video (3–5 mins)**: *Pending recording after final submission freeze*
+- **Live Deployment URL (Frontend — Vercel)**: https://eventcraft-platform-s.vercel.app/
+- **Live Backend API Health (Render)**: https://event-management-registration-platform-6v17.onrender.com/api/health
+- **Walkthrough Demo Video (3–5 mins)**: *Pending recording — add Loom / unlisted YouTube URL showing: org sign-up → create event → landing builder → form builder → ticket categories → publish → public registration → participants & CSV export*
