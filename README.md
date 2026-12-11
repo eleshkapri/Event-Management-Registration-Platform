@@ -487,4 +487,4 @@ npm audit --omit=dev
 - **GitHub Repository**: https://github.com/eleshkapri/Event-Management-Registration-Platform
 - **Live Deployment URL (Frontend — Vercel)**: https://eventcraft-platform-s.vercel.app/
 - **Live Backend API Health (Render)**: https://event-management-registration-platform-6v17.onrender.com/api/health
-- **Walkthrough Demo Video (Loom, 3m 16s)**: https://www.loom.com/share/3836999c7f594ec5a623ac601497803d
+- **Walkthrough Demo Video (Loom, 2m 57s)**: https://www.loom.com/share/3836999c7f594ec5a623ac601497803d
