@@ -8,16 +8,18 @@ Full-stack multi-tenant event management, no-code landing page builder, dynamic 
 
 1. [Project Overview](#1-project-overview)
 2. [Tech Stack & Architecture Decisions](#2-tech-stack--architecture-decisions)
-3. [Repository Structure](#3-repository-structure)
-4. [Local Setup & Environment Configuration](#4-local-setup--environment-configuration)
-5. [Database Schema & ER Diagram](#5-database-schema--er-diagram)
-6. [Seeded Test Credentials](#6-seeded-test-credentials)
-7. [API Endpoints Reference](#7-api-endpoints-reference)
-8. [Security & Performance Architecture](#8-security--performance-architecture)
-9. [Features Completed, Scoped / Skipped & Known Issues](#9-features-completed-scoped--skipped--known-issues)
-10. [Assumptions Made](#10-assumptions-made)
-11. [Verification & Test Commands](#11-verification--test-commands)
-12. [Submission Links](#12-submission-links)
+3. [Modules Breakdown (Modules 1–11)](#3-modules-breakdown-modules-111)
+4. [Repository Structure](#4-repository-structure)
+5. [Local Setup & Environment Configuration](#5-local-setup--environment-configuration)
+6. [Database Schema & ER Diagram](#6-database-schema--er-diagram)
+7. [Seeded Test Credentials](#7-seeded-test-credentials)
+8. [API Endpoints Reference](#8-api-endpoints-reference)
+9. [Security & Performance Architecture](#9-security--performance-architecture)
+10. [Features Completed, Scoped / Skipped & Known Issues](#10-features-completed-scoped--skipped--known-issues)
+11. [Assumptions Made](#11-assumptions-made)
+12. [Free Cloud Deployment Guide (Vercel + Render + MongoDB Atlas)](#12-free-cloud-deployment-guide-vercel--render--mongodb-atlas)
+13. [Verification & Test Commands](#13-verification--test-commands)
+14. [Submission Links](#14-submission-links)
 
 ---
 
@@ -48,7 +50,27 @@ EventCraft combines **strict multi-tenant invariants** (unique ticket caps, uniq
 
 ---
 
-## 3. Repository Structure
+## 3. Modules Breakdown (Modules 1–11)
+
+The codebase is built modularly to match the hiring assignment specification end to end:
+
+| Module | Priority | Capabilities Implemented | Key Backend Files | Key Frontend Files |
+| --- | --- | --- | --- | --- |
+| **1. Organization Auth & Isolation** | Core | Org sign-up (name, email, phone, password, magic-byte validated logo upload, description), login, logout (SHA-256 token blacklist), `HttpOnly` JWT cookie auth, and strict server-side org isolation. | `auth.controller.js`, `auth.validator.js`, `auth.middleware.js`, `ownership.middleware.js` | `Auth/pages/Login.jsx`, `Auth/pages/Register.jsx`, `Auth/auth.context.jsx`, `Auth/components/Protected.jsx` |
+| **2. Organization Dashboard** | Core | Portfolio KPIs (total events, active published events, total registrations), Upcoming vs Past event filters, recent registrations feed, and quick Create Event launchpad. | `dashboard.controller.js`, `dashboard.routes.js` | `Dashboard/pages/DashboardPage.jsx`, `Dashboard/dashboard.api.js` |
+| **3. Event Creation & Media** | Core + Bonus | Event creation & editing (title, description, category, date, start/end time, `offline` / `online` / `hybrid` mode, venue/link, organizer & contact fields), banner & logo upload, plus **Bonus** multi-image gallery & promo video link. | `event.controller.js`, `event.validator.js`, `slug.service.js`, `upload.middleware.js` | `Events/pages/CreateEventPage.jsx`, `Events/components/EventDetailsTab.jsx`, `GalleryMediaUploader.jsx` |
+| **4. Landing Page Builder** | Core *(Most Important)* | Zero-code visual page builder with **2 templates** (`editorial-warm`, `summit-split`), **5 color palettes**, **3 font presets**, customizable hero & highlight badges, **7 section types** (`about`, `schedule`, `speakers`, `sponsors`, `venue`, `faqs`, `contact`), section toggle/remove/Up-Down reorder, custom banner/logo upload, and live modal preview. | `builder.controller.js`, `builder.validator.js` | `LandingBuilder/components/LandingBuilderTab.jsx`, `SectionItemEditor.jsx`, `LandingPageRenderer.jsx` |
+| **5. Dynamic Form Builder** | Core + Bonus | Configurable registration fields per event: mark mandatory/optional, reorder fields, custom options for `dropdown`/`radio`/`checkbox`, plus `short_text`, `long_text`, `email`, `phone`, `number`, `date`, optional custom min/max length & number range rules, and **Bonus** `file` field schema. Shared client+server validator runs on live submission. | `form.controller.js`, `form.validator.js` | `FormBuilder/components/FormBuilderTab.jsx`, `DynamicFormRenderer.jsx`, `FormBuilder/utils/validateForm.js` |
+| **6. Ticket Categories & Capacity** | Core | Multiple complimentary ticket categories per event, per-tier `quantity` caps, global event `maxCapacity`, optional registration start/end dates, live seat counters, and atomic seat reservation (`$inc` conditional lock) preventing overbooking races. | `ticket.controller.js`, `ticket.validator.js`, `ticket.service.js` | `Tickets/components/TicketsTab.jsx` |
+| **7. Publishing & Public Link** | Core | Readable collision-safe public URL (`/event/:slug`), publish readiness validation, publish / unpublish (`draft`) / close registrations / cancel state machine, and anonymous access blocking for `draft`, `takedown`, or inactive orgs. | `event.controller.js`, `publicEvent.controller.js` | `Events/pages/EventManagePage.jsx`, `PublicEvent/pages/PublicEventPage.jsx` |
+| **8. Participant Registration & QR** | Core + Bonus | Anonymous participant registration saving all dynamic `submittedData`, unique `EVT-YYYY-HEX` ID, duplicate `(eventId, email/phone)` guard, honeypot anti-bot filter, confirmation screen, Nodemailer HTML/text confirmation email (Gmail OAuth2 / SMTP / dev JSON fallback), and **Bonus** downloadable PNG QR ticket + live `/ticket/:registrationId` pass page. | `registration.controller.js`, `email.service.js`, `qr.service.js`, `email.templates.js` | `PublicEvent/components/PublicRegistrationFormCard.jsx`, `RegistrationConfirmation.jsx`, `PublicEvent/pages/TicketPassPage.jsx` |
+| **9. Event Management Dashboard** | Core + Bonus | Per-event management hub featuring live `$facet` analytics (total registrations, remaining seats, tier fill breakdown, **Bonus** registrations-over-time bar chart), ReDoS-safe search (`name`, `email`, `phone`, `registrationId`), category/date filters, detail modal, formula-safe CSV export, and event lifecycle actions. | `management.controller.js`, `event.controller.js` | `Events/components/AnalyticsOverviewTab.jsx`, `ParticipantsTab.jsx`, `Events/pages/EventManagePage.jsx` |
+| **10. Platform Admin Panel** | Bonus | Separate `/admin/login` RBAC authentication, platform-wide KPI overview, organization activate/deactivate enforcement (suspending logins & hiding org public pages), and event `takedown` / restore moderation. | `admin.controller.js`, `admin.middleware.js`, `admin.validator.js` | `Admin/pages/AdminLoginPage.jsx`, `Admin/pages/AdminDashboardPage.jsx` |
+| **11. UI / UX** | Applies to All | Responsive `320px`–`1440px+` editorial layout, Light/Dark theme persistence, GPU-composited scroll reveals, skeleton/empty states, ARIA focus-trapped modals, and synchronized client/server validation feedback. | Global validation & structured JSON errors across all endpoints | `styles/`, `components/`, `hooks/useMotion.js`, `context/` |
+
+---
+
+## 4. Repository Structure
 
 ```text
 .
@@ -100,7 +122,7 @@ EventCraft combines **strict multi-tenant invariants** (unique ticket caps, uniq
 
 ---
 
-## 4. Local Setup & Environment Configuration
+## 5. Local Setup & Environment Configuration
 
 ### Prerequisites
 
@@ -185,7 +207,7 @@ On first non-production startup (`NODE_ENV !== "production"` and `DISABLE_DEV_SE
 
 ---
 
-## 5. Database Schema & ER Diagram
+## 6. Database Schema & ER Diagram
 
 EventCraft uses **6 MongoDB collections** defined under `Backend/src/models/`:
 
@@ -298,7 +320,7 @@ erDiagram
 
 ---
 
-## 6. Seeded Test Credentials
+## 7. Seeded Test Credentials
 
 Seeded automatically in non-production environments by `Backend/src/services/seed.service.js`:
 
@@ -311,7 +333,7 @@ You can also create a fresh organization account at `/register` and test full mu
 
 ---
 
-## 7. API Endpoints Reference
+## 8. API Endpoints Reference
 
 All API routes are mounted under `/api` (`Backend/src/app.js`).
 
@@ -363,7 +385,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 ---
 
-## 8. Security & Performance Architecture
+## 9. Security & Performance Architecture
 
 - **Multi-Tenant Server Isolation**: Every `/api/events/:id*` route passes through `authOrganization` followed by `verifyEventOwnership`, ensuring an organization can never read, edit, export, or delete another organization's events or participant data via IDOR.
 - **Session Hardening & CSRF Defense**: JWTs are delivered via `HttpOnly`, `SameSite=Lax` cookies rather than readable `localStorage`. Logout hashes tokens with SHA-256 into `tokenBlacklists` (with TTL expiration). State-changing cookie-authenticated requests enforce `Sec-Fetch-Site` and allowed `Origin`/`Referer` verification (`enforceCookieCsrfGuard` in `Backend/src/app.js`).
@@ -378,7 +400,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 ---
 
-## 9. Features Completed, Scoped / Skipped & Known Issues
+## 10. Features Completed, Scoped / Skipped & Known Issues
 
 ### Completed
 
@@ -400,7 +422,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 ---
 
-## 10. Assumptions Made
+## 11. Assumptions Made
 
 1. **Duplicate Ticket Policy**: Complimentary events cap registrations at **1 confirmed ticket per `(eventId, email)` and 1 per `(eventId, normalizedPhone)`**, while deliberately allowing different attendees who share the same full name to register independently.
 2. **Registration Mode**: Added `"hybrid"` alongside `"offline"` and `"online"` event formats so organizations running mixed auditorium + livestream events can supply both a venue and a meeting link; `meetingLink` is withheld from non-published QR/ticket verification endpoints.
@@ -410,7 +432,39 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 ---
 
-## 11. Verification & Test Commands
+---
+
+## 12. Free Cloud Deployment Guide (Vercel + Render + MongoDB Atlas)
+
+EventCraft can be deployed completely free using free tiers:
+
+1. **Database — MongoDB Atlas (M0 Free Tier)**
+   - Create a free M0 cluster, create a database user, allow network access (`0.0.0.0/0` for Render dynamic IPs), and copy the `mongodb+srv://...` connection string (`MONGO_URI`).
+2. **Backend API — Render (Free Web Service)**
+   - Connect your GitHub repository and set **Root Directory** to `Backend`.
+   - **Build Command**: `npm install` | **Start Command**: `npm start`
+   - Configure required environment variables on Render:
+     - `NODE_ENV=production`
+     - `TRUST_PROXY=true`
+     - `MONGO_URI=<your_atlas_srv_uri>`
+     - `JWT_SECRET=<random_string_at_least_24_chars>`
+     - `CLIENT_URL=https://<your-app>.vercel.app`
+     - `PUBLIC_URL=https://<your-app>.vercel.app`
+     - `CORS_ORIGINS=https://<your-app>.vercel.app`
+     - Gmail OAuth2 (`GOOGLE_USER`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `EMAIL_FROM`) or SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`), or leave unset if testing UI/QR without external mail.
+     - *(Note)* When `NODE_ENV=production`, automatic dev seeding in `Backend/server.js` is disabled for security so production databases start clean — register your first organization directly at `/register` on the live site (or set `ADMIN_EMAIL` / `ADMIN_PASSWORD` and invoke `seedPlatformAdmin` manually if seeding a hosted admin).
+3. **Frontend — Vercel (Hobby Free Tier)**
+   - Import the same GitHub repository and set **Root Directory** to `Frontend` (**Framework Preset**: Vite).
+   - Add Environment Variable: `VITE_API_URL=https://<your-render-service>.onrender.com`
+   - `Frontend/vercel.json` is pre-configured with client-side SPA rewrites so direct visits/QR scans to `/event/:slug`, `/ticket/:registrationId`, and `/admin/login` resolve cleanly without 404s.
+4. **Post-Deploy Checklist**
+   - Once Vercel issues its domain (`https://your-app.vercel.app`), verify `CLIENT_URL`, `PUBLIC_URL`, and `CORS_ORIGINS` on Render match the exact `https://...` URL (no trailing slash).
+   - *(Optional free-tier tip)* Render free services sleep after 15 minutes of inactivity (~45s wake latency); add a free monitor on `https://<your-render-service>.onrender.com/api/health` if showcasing live to recruiters.
+   - *(Browser cookie note)* Cross-origin `*.vercel.app` -> `*.onrender.com` sessions use `SameSite=None; Secure` cookies (`auth.controller.js`). Standard desktop Chrome works out of the box; Safari or Brave Shields with strict third-party cookie blocking may block cross-domain cookies unless both apps share a custom domain or proxy `/api` from Vercel.
+
+---
+
+## 13. Verification & Test Commands
 
 ```bash
 # Run all 11 Backend integration & security suites (uses in-memory MongoDB)
@@ -429,7 +483,7 @@ npm audit --omit=dev
 
 ---
 
-## 12. Submission Links
+## 14. Submission Links
 
 - **GitHub Repository**: https://github.com/eleshkapri/Event-Management-Registration-Platform
 - **Live Deployment URL**: *Pending deployment — ready for Vercel (Frontend) + Render/Railway (Backend) + MongoDB Atlas*
