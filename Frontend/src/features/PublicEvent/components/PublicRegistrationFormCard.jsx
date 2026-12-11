@@ -14,7 +14,6 @@ const PublicRegistrationFormCard = memo(function PublicRegistrationFormCard({
   const [selectedTicketId, setSelectedTicketId] = useState("");
   const [answers, setAnswers] = useState({});
   const [errors, setErrors] = useState({});
-  const [honeypot, setHoneypot] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [submitIsWarning, setSubmitIsWarning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -48,11 +47,9 @@ const PublicRegistrationFormCard = memo(function PublicRegistrationFormCard({
       const res = await registerForPublicEvent(event.slug, {
         ticketCategoryId: activeTicketId,
         submittedData: answers,
-        ...(honeypot ? { _hp_website: honeypot } : {}),
       });
       setAnswers({});
       setErrors({});
-      setHoneypot("");
       setSubmitIsWarning(false);
       onRegistered(res.confirmation, res.message || "Registration confirmed!");
     } catch (err) {
@@ -214,16 +211,6 @@ const PublicRegistrationFormCard = memo(function PublicRegistrationFormCard({
             <p className="public-reg-policy-note">
               Limit: 1 ticket per unique email address and phone number.
             </p>
-            <input
-              type="text"
-              name="_hp_website"
-              tabIndex={-1}
-              autoComplete="off"
-              aria-hidden="true"
-              className="sr-only"
-              value={honeypot}
-              onChange={(e) => setHoneypot(e.target.value)}
-            />
             {submitError && (
               <div
                 ref={formAlertRef}
