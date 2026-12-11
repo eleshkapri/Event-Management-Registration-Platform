@@ -432,8 +432,6 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 ---
 
----
-
 ## 12. Free Cloud Deployment Guide (Vercel + Render + MongoDB Atlas)
 
 EventCraft can be deployed completely free using free tiers:
