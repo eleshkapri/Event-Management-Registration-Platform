@@ -3,6 +3,7 @@ const {
   buildConfirmationEmailContent,
   escapeHtml,
   formatReadableSchedule,
+  getConfirmationEmailHtml,
   sanitizeHttpHref,
 } = require("../templates/email.templates");
 
@@ -138,11 +139,37 @@ function createEmailTransporter() {
 }
 
 function verifyEmailTransport() {
+  if (process.env.EMAIL_TRANSPORT === "json") return;
+
   const { transporter, mode, host } = createEmailTransporter();
   if (mode === "json") {
-    console.info(
-      "[EventCraft Mail] Mail credentials not set; running in JSON preview fallback (configure Gmail OAuth2 in Backend/.env for live delivery)."
-    );
+    const rawUser = String(process.env.GOOGLE_USER || process.env.EMAIL_USER || "").trim();
+    const rawClientId = String(process.env.CLIENT_ID || process.env.GOOGLE_CLIENT_ID || "").trim();
+    const rawClientSecret = String(
+      process.env.CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || ""
+    ).trim();
+    const rawRefreshToken = String(
+      process.env.REFRESH_TOKEN || process.env.GOOGLE_REFRESH_TOKEN || ""
+    ).trim();
+
+    if (
+      isConfiguredSecret(rawClientId) ||
+      isConfiguredSecret(rawClientSecret) ||
+      isConfiguredSecret(rawRefreshToken)
+    ) {
+      const issues = [];
+      if (!isConfiguredSecret(rawUser)) issues.push("GOOGLE_USER");
+      if (!isConfiguredSecret(rawClientId)) issues.push("GOOGLE_CLIENT_ID");
+      if (!isConfiguredSecret(rawClientSecret)) issues.push("GOOGLE_CLIENT_SECRET");
+      if (!isConfiguredSecret(rawRefreshToken)) issues.push("GOOGLE_REFRESH_TOKEN");
+      console.warn(
+        `[EventCraft Mail] Partial Gmail OAuth2 configuration in Backend/.env; still placeholder/missing: ${issues.join(", ")}. Running in JSON preview fallback until fixed.`
+      );
+    } else {
+      console.info(
+        "[EventCraft Mail] Mail credentials not set; running in JSON preview fallback (configure Gmail OAuth2 in Backend/.env for live delivery)."
+      );
+    }
     return;
   }
 
@@ -232,6 +259,7 @@ module.exports = {
   createEmailTransporter,
   escapeHtml,
   formatReadableSchedule,
+  getConfirmationEmailHtml,
   getOAuth2Credentials,
   normalizeSmtpPassword,
   resolveSenderAddress,

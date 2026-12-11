@@ -10,6 +10,7 @@ const {
   createEmailTransporter,
   escapeHtml,
   formatReadableSchedule,
+  getConfirmationEmailHtml,
   getOAuth2Credentials,
   normalizeSmtpPassword,
   resolveSenderAddress,
@@ -189,8 +190,10 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
         date: "2027-02-18",
         startTime: "09:30",
         endTime: "17:30",
-        mode: "offline",
-        venue: "India Habitat Centre, New Delhi",
+        mode: "online",
+        meetingLink: "javascript:alert(2)",
+        organizerDetails: "Northstar Engineering Forum",
+        contactEmail: "support@northstarforum.in",
       },
       registrationId: "EVT-2027-TEST01",
       ticketCategoryName: "General Admission",
@@ -203,7 +206,15 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
     assert.ok(emailContent.html.includes("&lt;2027&gt;"));
     assert.ok(emailContent.html.includes("Open Digital Ticket"));
     assert.ok(emailContent.html.includes("cid:eventcraft-ticket-qr"));
+    assert.ok(emailContent.html.includes("Quick Arrival Checklist"));
     assert.ok(!emailContent.html.includes("javascript:alert"));
+    const directHtml = getConfirmationEmailHtml({
+      participantName: "Aarav",
+      event: { name: "TechFest", date: "2027-02-18", mode: "offline", venue: "New Delhi" },
+      registrationId: "EVT-2027-TEST02",
+      ticketCategoryName: "Student Pass",
+    });
+    assert.ok(directHtml.includes("EVT-2027-TEST02"));
 
     const renderedEmail = await sendRegistrationConfirmationEmail({
       to: "attendee@example.com",
