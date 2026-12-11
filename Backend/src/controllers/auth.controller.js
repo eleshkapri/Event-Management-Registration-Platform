@@ -3,12 +3,13 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const Organization = require("../models/organization.model");
 const TokenBlacklist = require("../models/tokenBlacklist.model");
-const { extractToken } = require("../middlewares/auth.middleware");
+const UploadAsset = require("../models/uploadAsset.model");
+const { extractAllTokens } = require("../middlewares/auth.middleware");
 const { deleteUploadedFile, saveValidatedImage } = require("../middlewares/upload.middleware");
-const { getJwtSecret } = require("../utils/security");
+const { getJwtSecret, hashTokenDigest } = require("../utils/security");
 const { loginSchema, registerSchema } = require("../validators/auth.validator");
 
-const DUMMY_HASH = "$2b$10$CwTycUXWue0Thq9StjUM0uJ8uW7M0nH2R1K8yG2lM4f2qM7pG7l2W";
+const DUMMY_HASH = "$2b$12$4TmrvAeZ6MhL0cu/rz8hQ.zR0bifL0luX7DBw6HYJt.uAQ6Htp5SC";
 
 function getCookieOptions() {
   const isProd = process.env.NODE_ENV === "production";
@@ -62,6 +63,10 @@ async function registerOrganizationController(req, res) {
       description,
       logoUrl: savedLogo?.publicUrl || "",
     });
+
+    if (savedLogo?.filename) {
+      await UploadAsset.create({ filename: savedLogo.filename, organizationId: org._id }).catch(() => {});
+    }
 
     const token = issueToken(org);
     res.cookie("token", token, getCookieOptions());
@@ -125,11 +130,13 @@ async function loginOrganizationController(req, res) {
 
 async function logoutOrganizationController(req, res) {
   try {
-    const token = extractToken(req);
-    if (token) {
+    const tokens = extractAllTokens(req);
+    const secret = getJwtSecret();
+
+    for (const token of tokens) {
       let decoded = null;
       try {
-        decoded = jwt.verify(token, getJwtSecret());
+        decoded = jwt.verify(token, secret, { algorithms: ["HS256"] });
       } catch {
         decoded = null;
       }
@@ -138,20 +145,22 @@ async function logoutOrganizationController(req, res) {
           typeof decoded.exp === "number"
             ? new Date(decoded.exp * 1000)
             : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        const digest = hashTokenDigest(token);
 
         await TokenBlacklist.updateOne(
-          { token },
-          { $setOnInsert: { token, expiresAt } },
+          { token: digest },
+          { $setOnInsert: { token: digest, expiresAt } },
           { upsert: true }
         );
       }
     }
 
+    const cookieOpts = getCookieOptions();
     res.clearCookie("token", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-      path: "/",
+      httpOnly: cookieOpts.httpOnly,
+      secure: cookieOpts.secure,
+      sameSite: cookieOpts.sameSite,
+      path: cookieOpts.path,
     });
 
     return res.status(200).json({ message: "Signed out successfully." });

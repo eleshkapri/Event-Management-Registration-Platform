@@ -8,7 +8,7 @@ function escapeRegexLiteral(text) {
 
 function escapeCsvCell(value) {
   const normalized = Array.isArray(value) ? value.join(", ") : String(value ?? "");
-  const formulaSafe = /^[=+\-@\t\r]/.test(normalized) ? `'${normalized}` : normalized;
+  const formulaSafe = /^[\s\uFEFF\xA0]*[=+\-@\t\r]/.test(normalized) ? `'${normalized}` : normalized;
   return `"${formulaSafe.replace(/"/g, '""')}"`;
 }
 
@@ -24,12 +24,12 @@ function formatTrendLabel(isoDay) {
   }).format(dt);
 }
 
-function buildRegistrationsTrend(regDocs) {
+function buildRegistrationsTrend(dayAggRows = []) {
   const byDay = new Map();
-  for (const doc of regDocs) {
-    if (!doc.createdAt) continue;
-    const dayKey = new Date(doc.createdAt).toISOString().slice(0, 10);
-    byDay.set(dayKey, (byDay.get(dayKey) || 0) + 1);
+  for (const row of dayAggRows) {
+    if (row?._id) {
+      byDay.set(String(row._id), Number(row.count) || 0);
+    }
   }
 
   const dayKeys = [];
@@ -117,27 +117,49 @@ async function getEventAnalyticsController(req, res) {
   try {
     const event = req.event;
 
-    const [categories, regDocs] = await Promise.all([
+    const [categories, regAggRows] = await Promise.all([
       TicketCategory.find({ eventId: event._id })
         .select("name description quantity registeredCount order")
         .sort({ order: 1 })
         .lean(),
-      Registration.find({ eventId: event._id })
-        .select("ticketCategoryId createdAt status")
-        .lean(),
+      Registration.aggregate([
+        { $match: { eventId: event._id, status: "confirmed" } },
+        {
+          $facet: {
+            total: [{ $count: "count" }],
+            byTier: [{ $group: { _id: "$ticketCategoryId", count: { $sum: 1 } } }],
+            byDay: [
+              { $match: { createdAt: { $ne: null } } },
+              {
+                $group: {
+                  _id: {
+                    $dateToString: {
+                      format: "%Y-%m-%d",
+                      date: "$createdAt",
+                      timezone: "UTC",
+                    },
+                  },
+                  count: { $sum: 1 },
+                },
+              },
+              { $sort: { _id: 1 } },
+            ],
+          },
+        },
+      ]),
     ]);
 
-    const regCountsByTier = new Map();
-    for (const r of regDocs) {
-      const key = String(r.ticketCategoryId);
-      regCountsByTier.set(key, (regCountsByTier.get(key) || 0) + 1);
-    }
+    const facet = regAggRows[0] || {};
+    const recordedTotal = Number(facet.total?.[0]?.count) || 0;
+    const regCountsByTier = new Map(
+      (facet.byTier || []).map((row) => [String(row._id), Number(row.count) || 0])
+    );
 
     const totalCategoryClaimed = categories.reduce(
       (sum, t) => sum + (Number(t.registeredCount) || 0),
       0
     );
-    const totalRegistrations = Math.max(regDocs.length, totalCategoryClaimed);
+    const totalRegistrations = Math.max(recordedTotal, totalCategoryClaimed);
     const maxCapacity = Number(event.maxCapacity) || 0;
     const seatsRemaining = Math.max(0, maxCapacity - totalCategoryClaimed);
     const fillPercentage = maxCapacity > 0 ? Math.min(100, Math.round((totalCategoryClaimed / maxCapacity) * 100)) : 0;
@@ -169,7 +191,7 @@ async function getEventAnalyticsController(req, res) {
         seatsRemaining,
         fillPercentage,
         categoryBreakdown,
-        registrationsOverTime: buildRegistrationsTrend(regDocs),
+        registrationsOverTime: buildRegistrationsTrend(facet.byDay || []),
       },
     });
   } catch {
@@ -185,15 +207,22 @@ async function listEventParticipantsController(req, res) {
       return res.status(400).json({ message: error });
     }
 
-    const [docs, totalEventParticipants] = await Promise.all([
-      Registration.find(filter).sort({ createdAt: -1 }).limit(2000).lean(),
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(2000, Math.max(1, Number.parseInt(req.query.limit, 10) || 500));
+    const skip = (page - 1) * limit;
+
+    const [docs, totalMatches, totalEventParticipants] = await Promise.all([
+      Registration.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Registration.countDocuments(filter),
       Registration.countDocuments({ eventId: event._id }),
     ]);
 
     return res.status(200).json({
       participants: docs.map(serializeParticipant),
-      totalMatches: docs.length,
+      totalMatches,
       totalEventParticipants,
+      page,
+      limit,
     });
   } catch {
     return res.status(500).json({ message: "Could not load registered participants." });

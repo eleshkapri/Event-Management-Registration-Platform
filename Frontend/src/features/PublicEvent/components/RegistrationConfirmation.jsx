@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   CheckCircleIcon,
@@ -7,6 +7,7 @@ import {
   ExternalLinkIcon,
 } from "../../../components/Icons";
 import { usePlatform } from "../../../context/platformContext";
+import { useModalAccessibility } from "../../../hooks/useMotion";
 import { formatEventDate, formatTimeRange } from "../../../utils/format";
 import { isSafeHttpUrl, sanitizeSlug } from "../../../utils/security";
 import { trackPointerSpotlight } from "../../../utils/spotlight";
@@ -18,6 +19,8 @@ export default function RegistrationConfirmation({
 }) {
   const { showToast } = usePlatform();
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const modalRef = useRef(null);
+  useModalAccessibility(downloadModalOpen, () => setDownloadModalOpen(false), modalRef);
 
   const {
     registrationId,
@@ -71,7 +74,13 @@ export default function RegistrationConfirmation({
         `Ticket: ${ticketCategoryName}`,
         `Attendee: ${participantName}`,
         `Date: ${event?.date || ""} (${event?.startTime || ""} - ${event?.endTime || ""})`,
-        `Venue / Link: ${event?.mode === "online" ? event?.meetingLink : event?.venue}`,
+        `Venue / Link: ${
+          event?.mode === "online"
+            ? event?.meetingLink || "Online Event"
+            : event?.mode === "hybrid"
+              ? [event?.venue, event?.meetingLink].filter(Boolean).join(" | ") || "Hybrid Event"
+              : event?.venue || "Venue TBA"
+        }`,
       ].join("\n");
 
     const blob = new Blob([content], { type: "text/plain;charset=utf-8;" });
@@ -80,7 +89,7 @@ export default function RegistrationConfirmation({
     link.href = url;
     link.download = `${safeBaseName}-details.txt`;
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast("Saved ticket details for Notepad (.txt).");
     setDownloadModalOpen(false);
   };
@@ -148,10 +157,12 @@ export default function RegistrationConfirmation({
               {formatEventDate(event?.date, { short: true })} &bull;{" "}
               {formatTimeRange(event?.startTime, event?.endTime)}
             </span>
-            <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+            <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", overflowWrap: "anywhere" }}>
               {event?.mode === "online"
                 ? `Online Link: ${event?.meetingLink || "Shared by host"}`
-                : event?.venue || "Venue TBA"}
+                : event?.mode === "hybrid"
+                  ? `${event?.venue || "Venue TBA"}${event?.meetingLink ? ` • Stream: ${event.meetingLink}` : " • Hybrid Stream"}`
+                  : event?.venue || "Venue TBA"}
             </span>
             <div className="mono" style={{ fontSize: "0.92rem", marginTop: "0.3rem" }}>
               ID: <strong>{registrationId}</strong>
@@ -208,6 +219,8 @@ export default function RegistrationConfirmation({
           onClick={() => setDownloadModalOpen(false)}
         >
           <div
+            ref={modalRef}
+            tabIndex={-1}
             className="card download-modal anim-scale"
             onClick={(e) => e.stopPropagation()}
           >

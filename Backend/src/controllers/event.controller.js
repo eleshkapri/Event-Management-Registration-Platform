@@ -71,11 +71,14 @@ const DEFAULT_FORM_FIELDS = [
   { id: "fld_def_phone", label: "Phone Number", type: "phone", required: true, placeholder: "+91 98765 43210", options: [] },
 ];
 
-async function serializeEventWithCategories(eventDoc) {
-  const categories = await TicketCategory.find({ eventId: eventDoc._id })
-    .select("name description quantity registeredCount order")
-    .sort({ order: 1 })
-    .lean();
+async function serializeEventWithCategories(eventDoc, prefetchedCategories = null) {
+  const categories =
+    prefetchedCategories !== null
+      ? prefetchedCategories
+      : await TicketCategory.find({ eventId: eventDoc._id })
+          .select("name description quantity registeredCount order")
+          .sort({ order: 1 })
+          .lean();
 
   const availability = evaluateRegistrationAvailability(eventDoc, categories);
   const raw = eventDoc.toJSON ? eventDoc.toJSON() : { ...eventDoc, id: String(eventDoc._id) };
@@ -95,8 +98,26 @@ async function serializeEventWithCategories(eventDoc) {
 async function listOrgEventsController(req, res) {
   try {
     const events = await Event.find({ organizationId: req.organization._id })
-      .sort({ date: 1, createdAt: -1 });
-    const serialized = await Promise.all(events.map((ev) => serializeEventWithCategories(ev)));
+      .sort({ date: 1, createdAt: -1 })
+      .lean();
+    const eventIds = events.map((ev) => ev._id);
+    const categories = eventIds.length
+      ? await TicketCategory.find({ eventId: { $in: eventIds } })
+          .select("eventId name description quantity registeredCount order")
+          .sort({ order: 1 })
+          .lean()
+      : [];
+
+    const byEvent = new Map();
+    for (const cat of categories) {
+      const k = String(cat.eventId);
+      if (!byEvent.has(k)) byEvent.set(k, []);
+      byEvent.get(k).push(cat);
+    }
+
+    const serialized = await Promise.all(
+      events.map((ev) => serializeEventWithCategories(ev, byEvent.get(String(ev._id)) || []))
+    );
     return res.status(200).json({ events: serialized });
   } catch {
     return res.status(500).json({ message: "Could not load organization events." });
@@ -113,40 +134,50 @@ async function createEventController(req, res) {
     }
 
     const data = parsed.data;
-    const slug = await generateUniqueEventSlug(data.name);
+    const regStart = data.registrationStartDate || new Date().toISOString();
+    const regEnd = data.registrationEndDate || `${data.date}T23:59:59Z`;
 
-    const regStart = data.registrationStartDate || new Date().toISOString().slice(0, 16);
-    const regEnd = data.registrationEndDate || `${data.date}T23:59`;
-
-    const createdEvent = await Event.create({
-      organizationId: req.organization._id,
-      slug,
-      name: data.name,
-      description: data.description,
-      category: data.category,
-      date: data.date,
-      startTime: data.startTime,
-      endTime: data.endTime,
-      mode: data.mode,
-      venue: data.venue || "",
-      meetingLink: data.meetingLink || "",
-      organizerDetails: data.organizerDetails || req.organization.name,
-      contactEmail: data.contactEmail,
-      contactPhone: data.contactPhone || "",
-      bannerUrl: data.bannerUrl,
-      logoUrl: data.logoUrl,
-      galleryImages: data.galleryImages || [],
-      promoVideoUrl: data.promoVideoUrl || "",
-      status: "draft",
-      registrationStartDate: regStart,
-      registrationEndDate: regEnd,
-      maxCapacity: data.maxCapacity,
-      landingPageConfig: buildStarterLandingConfig({
-        ...data,
-        organizerDetails: data.organizerDetails || req.organization.name,
-      }),
-      formFields: DEFAULT_FORM_FIELDS,
-    });
+    let createdEvent = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const slug = await generateUniqueEventSlug(data.name);
+      try {
+        createdEvent = await Event.create({
+          organizationId: req.organization._id,
+          slug,
+          name: data.name,
+          description: data.description,
+          category: data.category,
+          date: data.date,
+          startTime: data.startTime,
+          endTime: data.endTime,
+          mode: data.mode,
+          venue: data.mode === "online" ? "" : data.venue || "",
+          meetingLink: data.mode === "offline" ? "" : data.meetingLink || "",
+          organizerDetails: data.organizerDetails || req.organization.name,
+          contactEmail: data.contactEmail,
+          contactPhone: data.contactPhone || "",
+          bannerUrl: data.bannerUrl,
+          logoUrl: data.logoUrl,
+          galleryImages: data.galleryImages || [],
+          promoVideoUrl: data.promoVideoUrl || "",
+          status: "draft",
+          registrationStartDate: regStart,
+          registrationEndDate: regEnd,
+          maxCapacity: data.maxCapacity,
+          landingPageConfig: buildStarterLandingConfig({
+            ...data,
+            organizerDetails: data.organizerDetails || req.organization.name,
+          }),
+          formFields: DEFAULT_FORM_FIELDS,
+        });
+        break;
+      } catch (createErr) {
+        if (createErr?.code === 11000 && createErr?.keyPattern?.slug && attempt < 2) {
+          continue;
+        }
+        throw createErr;
+      }
+    }
 
     try {
       const starterTiers = data.ticketCategories?.length
@@ -259,9 +290,11 @@ async function updateEventController(req, res) {
         event[key] = patch[key];
       }
     }
+    if (nextMode === "offline") event.meetingLink = "";
+    if (nextMode === "online") event.venue = "";
 
     await event.save();
-    await Promise.all(staleFiles.map((fileUrl) => deleteUploadedFile(fileUrl)));
+    await Promise.all(staleFiles.map((fileUrl) => deleteUploadedFile(fileUrl, req.organization._id)));
 
     const serialized = await serializeEventWithCategories(event);
     return res.status(200).json({
@@ -343,7 +376,7 @@ async function deleteEventController(req, res) {
       Event.deleteOne({ _id: event._id }),
     ]);
 
-    await Promise.all(filesToCleanup.map((url) => deleteUploadedFile(url)));
+    await Promise.all(filesToCleanup.map((url) => deleteUploadedFile(url, req.organization._id)));
 
     return res.status(200).json({ message: "Event and its records were deleted." });
   } catch {

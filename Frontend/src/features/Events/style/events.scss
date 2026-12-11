@@ -187,9 +187,9 @@
 .details-error-banner {
   padding: 0.8rem 1rem;
   border-radius: var(--radius-md);
-  border: 1px solid color-mix(in srgb, #b91c1c 35%, transparent);
-  background: color-mix(in srgb, #b91c1c 9%, transparent);
-  color: #b91c1c;
+  border: 1px solid color-mix(in srgb, var(--status-danger-text) 35%, transparent);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
   font-size: 0.86rem;
   font-weight: 600;
 }
@@ -491,6 +491,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  min-width: 0;
   gap: 0.35rem;
   height: 100%;
   justify-content: flex-end;
@@ -501,7 +502,7 @@
     max-width: 32px;
     border-radius: 6px 6px 2px 2px;
     background: linear-gradient(180deg, var(--accent-secondary), color-mix(in srgb, var(--accent-secondary) 75%, #065f46));
-    transition: transform 0.28s var(--ease-spring), filter 0.2s ease, background-color 0.2s ease;
+    transition: transform 0.28s var(--ease-spring), opacity 0.2s ease;
     transform-origin: bottom center;
   }
 
@@ -515,7 +516,7 @@
   &:hover {
     .analytics-bar-fill {
       transform: scaleY(1.06);
-      filter: brightness(1.08);
+      opacity: 0.92;
     }
 
     .analytics-bar-count {
@@ -686,8 +687,8 @@
   color: var(--text-secondary);
 
   &.is-ready {
-    background: color-mix(in srgb, #15803d 12%, transparent);
-    color: #15803d;
+    background: var(--status-success-bg);
+    color: var(--status-success-text);
   }
 }
 

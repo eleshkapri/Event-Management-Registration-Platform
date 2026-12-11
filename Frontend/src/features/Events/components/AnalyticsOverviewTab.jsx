@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import CountUpNumber from "../../../components/CountUpNumber";
 import { LayoutIcon, TicketIcon, UsersIcon } from "../../../components/Icons";
-import { useCountUp } from "../../../hooks/useMotion";
 import { getEventAnalytics } from "../event.api";
 
 export default function AnalyticsOverviewTab({ event }) {
@@ -50,10 +50,6 @@ export default function AnalyticsOverviewTab({ event }) {
   const trend = analytics?.registrationsOverTime || [];
   const maxTrend = Math.max(...trend.map((d) => d.count), 1);
 
-  const animClaimed = useCountUp(totalClaimed);
-  const animRemaining = useCountUp(seatsRemaining);
-  const animCategories = useCountUp(categories.length);
-
   return (
     <div>
       {error && (
@@ -77,7 +73,9 @@ export default function AnalyticsOverviewTab({ event }) {
         <article className="card card--interactive kpi-card">
           <div>
             <p className="kpi-card__label">Total Registrations</p>
-            <p className="kpi-card__value">{animClaimed}</p>
+            <p className="kpi-card__value">
+              <CountUpNumber value={totalClaimed} />
+            </p>
             <p className="kpi-card__sub">{fillPct}% of max capacity</p>
           </div>
           <span className="kpi-card__icon" aria-hidden="true">
@@ -88,7 +86,9 @@ export default function AnalyticsOverviewTab({ event }) {
         <article className="card card--interactive kpi-card">
           <div>
             <p className="kpi-card__label">Seats Remaining</p>
-            <p className="kpi-card__value">{animRemaining}</p>
+            <p className="kpi-card__value">
+              <CountUpNumber value={seatsRemaining} />
+            </p>
             <p className="kpi-card__sub">Of {maxCapacity} total event capacity</p>
           </div>
           <span className="kpi-card__icon kpi-card__icon--teal" aria-hidden="true">
@@ -99,7 +99,9 @@ export default function AnalyticsOverviewTab({ event }) {
         <article className="card card--interactive kpi-card">
           <div>
             <p className="kpi-card__label">Ticket Categories</p>
-            <p className="kpi-card__value">{animCategories}</p>
+            <p className="kpi-card__value">
+              <CountUpNumber value={categories.length} />
+            </p>
             <p className="kpi-card__sub">Active free tiers</p>
           </div>
           <span className="kpi-card__icon kpi-card__icon--neutral" aria-hidden="true">
@@ -148,11 +150,13 @@ export default function AnalyticsOverviewTab({ event }) {
                   <div style={{ height: 8, borderRadius: 999, background: "var(--bg-subtle)", overflow: "hidden" }}>
                     <div
                       style={{
-                        width: `${pct}%`,
+                        width: "100%",
                         height: "100%",
                         background: "linear-gradient(90deg, var(--accent-primary), var(--accent-brand))",
                         borderRadius: 999,
-                        transition: "width 0.45s cubic-bezier(0.16, 1, 0.3, 1)",
+                        transformOrigin: "left center",
+                        transform: `scaleX(${pct / 100})`,
+                        transition: "transform 0.45s cubic-bezier(0.16, 1, 0.3, 1)",
                       }}
                     />
                   </div>

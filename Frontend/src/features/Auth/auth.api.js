@@ -1,5 +1,23 @@
 import api from "../../services/api";
 
+function markActiveSession() {
+  try {
+    localStorage.removeItem("eventcraft_token");
+    localStorage.setItem("eventcraft_has_session", "1");
+  } catch {
+    // storage restricted
+  }
+}
+
+function clearActiveSessionHint() {
+  try {
+    localStorage.removeItem("eventcraft_token");
+    localStorage.removeItem("eventcraft_has_session");
+  } catch {
+    // storage restricted
+  }
+}
+
 export async function registerOrganization({
   name,
   email,
@@ -24,24 +42,24 @@ export async function registerOrganization({
   }
 
   const res = await api.post("/api/auth/register", payload);
-  if (res.data?.token) {
-    localStorage.setItem("eventcraft_token", res.data.token);
+  if (res.data?.organization) {
+    markActiveSession();
   }
   return res.data;
 }
 
 export async function loginOrganization({ email, password }) {
   const res = await api.post("/api/auth/login", { email, password });
-  if (res.data?.token) {
-    localStorage.setItem("eventcraft_token", res.data.token);
+  if (res.data?.organization) {
+    markActiveSession();
   }
   return res.data;
 }
 
 export async function loginAdmin({ email, password }) {
   const res = await api.post("/api/admin/login", { email, password });
-  if (res.data?.token) {
-    localStorage.setItem("eventcraft_token", res.data.token);
+  if (res.data?.organization) {
+    markActiveSession();
   }
   return res.data;
 }
@@ -50,11 +68,14 @@ export async function logoutOrganization() {
   try {
     await api.post("/api/auth/logout");
   } finally {
-    localStorage.removeItem("eventcraft_token");
+    clearActiveSessionHint();
   }
 }
 
 export async function getMe() {
   const res = await api.get("/api/auth/get-me");
+  if (res.data?.organization) {
+    markActiveSession();
+  }
   return res.data;
 }

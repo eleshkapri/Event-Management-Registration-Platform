@@ -25,10 +25,16 @@ export default function AdminLoginPage() {
   const onSubmit = async (e) => {
     e.preventDefault();
     if (loading) return;
-    if (lockedUntil > Date.now()) {
-      const waitSec = Math.ceil((lockedUntil - Date.now()) / 1000);
+    const now = Date.now();
+    if (lockedUntil > now) {
+      const waitSec = Math.ceil((lockedUntil - now) / 1000);
       setError(`Too many failed attempts. Please wait ${waitSec}s before trying again.`);
       return;
+    }
+    const activeAttempts = lockedUntil ? 0 : failedAttempts;
+    if (lockedUntil) {
+      setLockedUntil(0);
+      setFailedAttempts(0);
     }
 
     setError("");
@@ -48,7 +54,7 @@ export default function AdminLoginPage() {
       setLockedUntil(0);
       navigate("/admin", { replace: true });
     } catch (err) {
-      const nextFails = failedAttempts + 1;
+      const nextFails = activeAttempts + 1;
       setFailedAttempts(nextFails);
       if (nextFails >= 5) {
         setLockedUntil(Date.now() + 20 * 1000);
@@ -147,6 +153,7 @@ export default function AdminLoginPage() {
                   id="admin-login-password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
+                  maxLength={128}
                   className="input"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

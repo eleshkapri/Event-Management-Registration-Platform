@@ -65,20 +65,27 @@ export default function Register() {
     if (p.length >= 8) score += 1;
     if (/[A-Z]/.test(p) && /[a-z]/.test(p)) score += 1;
     if (/[0-9!@#$%^&*]/.test(p)) score += 1;
-    if (score <= 1) return { pct: 35, label: "Weak", color: "#b91c1c" };
-    if (score === 2) return { pct: 68, label: "Good", color: "#b45309" };
-    return { pct: 100, label: "Strong", color: "#15803d" };
+    if (score <= 1) return { pct: 35, label: "Weak", color: "var(--status-danger-text)" };
+    if (score === 2) return { pct: 68, label: "Good", color: "var(--status-warn-text)" };
+    return { pct: 100, label: "Strong", color: "var(--status-success-text)" };
   })();
 
   const validate = () => {
     const next = {};
-    if (form.name.trim().length < 2) next.name = "Organization name is required.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    const cleanName = sanitizeText(form.name, 120);
+    const cleanEmail = sanitizeText(form.email, 120).toLowerCase();
+    const cleanPhone = sanitizeText(form.phone, 40);
+    const cleanDesc = sanitizeText(form.description, 1000);
+
+    if (cleanName.length < 2) next.name = "Organization name must be at least 2 characters.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       next.email = "Enter a valid email address.";
     }
-    if (!/^[+\d\s()-]{7,18}$/.test(form.phone.trim())) next.phone = "Enter a valid phone number.";
-    if (form.password.length < 6) next.password = "Password must be at least 6 characters.";
-    if (form.description.trim().length < 10) {
+    if (!/^[+\d\s()-]{7,18}$/.test(cleanPhone) || cleanPhone.replace(/\D/g, "").length < 6) {
+      next.phone = "Enter a valid phone number.";
+    }
+    if (form.password.length < 8) next.password = "Password must be at least 8 characters.";
+    if (cleanDesc.length < 10) {
       next.description = "Please provide an organization summary (at least 10 characters).";
     }
     setErrors(next);
@@ -162,6 +169,8 @@ export default function Register() {
               </label>
               <input
                 id="org-name"
+                autoComplete="organization"
+                maxLength={120}
                 className={`input ${errors.name ? "is-invalid" : ""}`}
                 value={form.name}
                 onChange={(e) => updateField("name", e.target.value)}
@@ -178,6 +187,8 @@ export default function Register() {
                 <input
                   id="org-email"
                   type="email"
+                  autoComplete="email"
+                  maxLength={120}
                   className={`input ${errors.email ? "is-invalid" : ""}`}
                   value={form.email}
                   onChange={(e) => updateField("email", e.target.value)}
@@ -193,6 +204,8 @@ export default function Register() {
                 <input
                   id="org-phone"
                   type="tel"
+                  autoComplete="tel"
+                  maxLength={40}
                   className={`input ${errors.phone ? "is-invalid" : ""}`}
                   value={form.phone}
                   onChange={(e) => updateField("phone", e.target.value)}
@@ -210,6 +223,8 @@ export default function Register() {
                 <input
                   id="org-password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  maxLength={128}
                   className={`input ${errors.password ? "is-invalid" : ""}`}
                   value={form.password}
                   onChange={(e) => updateField("password", e.target.value)}
@@ -227,7 +242,12 @@ export default function Register() {
               {form.password && (
                 <div className="strength-meter">
                   <div className="strength-meter__bar">
-                    <span style={{ width: `${passwordStrength.pct}%`, background: passwordStrength.color }} />
+                    <span
+                      style={{
+                        transform: `scaleX(${passwordStrength.pct / 100})`,
+                        backgroundColor: passwordStrength.color,
+                      }}
+                    />
                   </div>
                   <small>{passwordStrength.label}</small>
                 </div>

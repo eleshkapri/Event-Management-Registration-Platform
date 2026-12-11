@@ -16,7 +16,7 @@ const registerSchema = z.object({
     .refine((v) => /^[+\d\s()-]{7,18}$/.test(v), "Please enter a valid phone number."),
   password: z
     .string()
-    .min(6, "Password must be at least 6 characters.")
+    .min(8, "Password must be at least 8 characters.")
     .max(128, "Password must not exceed 128 characters."),
   description: z
     .string()

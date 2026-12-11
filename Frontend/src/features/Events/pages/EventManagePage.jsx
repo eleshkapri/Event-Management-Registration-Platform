@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   BuildingIcon,
@@ -16,6 +16,7 @@ import {
 } from "../../../components/Icons";
 import OrgShell from "../../../components/OrgShell";
 import { usePlatform } from "../../../context/platformContext";
+import { useModalAccessibility } from "../../../hooks/useMotion";
 import { formatEventDate, formatTimeRange, getCalendarParts } from "../../../utils/format";
 import { trackPointerSpotlight } from "../../../utils/spotlight";
 const FormBuilderTab = lazy(() => import("../../FormBuilder/components/FormBuilderTab"));
@@ -56,8 +57,12 @@ export default function EventManagePage() {
   const [deleting, setDeleting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [liveParticipantCount, setLiveParticipantCount] = useState(null);
+  const [retryTick, setRetryTick] = useState(0);
+  const [tabDirty, setTabDirty] = useState(false);
+  const deleteDialogRef = useRef(null);
+  useModalAccessibility(confirmDeleteOpen, () => !deleting && setConfirmDeleteOpen(false), deleteDialogRef);
 
-  const loading = loadedKey !== eventId;
+  const loading = loadedKey !== `${eventId}:${retryTick}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -98,7 +103,7 @@ export default function EventManagePage() {
         );
         setEvent(null);
       } finally {
-        if (!cancelled) setLoadedKey(eventId);
+        if (!cancelled) setLoadedKey(`${eventId}:${retryTick}`);
       }
     }
 
@@ -106,9 +111,10 @@ export default function EventManagePage() {
     return () => {
       cancelled = true;
     };
-  }, [eventId]);
+  }, [eventId, retryTick]);
 
-  const activeTab = searchParams.get("tab") || "builder";
+  const rawTab = searchParams.get("tab") || "builder";
+  const activeTab = TABS.some((t) => t.id === rawTab) ? rawTab : "builder";
 
   if (loading) {
     return (
@@ -124,7 +130,16 @@ export default function EventManagePage() {
       <OrgShell title={errorStatus === 403 ? "Access Denied" : "Event Not Found"}>
         <div className="card empty-state" style={{ padding: "2.5rem", textAlign: "center" }}>
           <h3>{loadError || "This event could not be found"}</h3>
-          <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", marginTop: "1rem" }}>
+          <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", marginTop: "1rem", flexWrap: "wrap" }}>
+            {errorStatus >= 500 && (
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={() => setRetryTick((n) => n + 1)}
+              >
+                Retry Loading
+              </button>
+            )}
             <Link to="/" className="btn btn--secondary btn--sm">
               Return to Dashboard
             </Link>
@@ -149,12 +164,12 @@ export default function EventManagePage() {
     const full = `${window.location.origin}/event/${event.slug}`;
     try {
       await navigator.clipboard.writeText(full);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
+      showToast("Public registration link copied to clipboard.");
     } catch {
-      // clipboard blocked fallback
+      showToast("Could not copy automatically. Click Open Public Page to copy from browser.", "warning");
     }
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 1800);
-    showToast("Public registration link copied to clipboard.");
   };
 
   const handleStatusChange = async (nextStatus) => {
@@ -213,7 +228,13 @@ export default function EventManagePage() {
               <span className="manage-meta-pill">{event.category}</span>
               <span className="manage-meta-item">
                 <MapPinIcon size={13} aria-hidden="true" />
-                <span>{event.mode === "online" ? "Online Event" : event.venue || "Venue TBA"}</span>
+                <span>
+                  {event.mode === "online"
+                    ? "Online Event"
+                    : event.mode === "hybrid"
+                      ? `${event.venue || "Venue TBA"} (Hybrid)`
+                      : event.venue || "Venue TBA"}
+                </span>
               </span>
               <span className="manage-meta-item">
                 <ClockIcon size={13} aria-hidden="true" />
@@ -320,15 +341,24 @@ export default function EventManagePage() {
         );
       })()}
 
-      <nav className="manage-tabs-bar" aria-label="Event management sections">
+      <nav className="manage-tabs-bar" role="tablist" aria-label="Event management sections">
         {TABS.map((t) => {
           const TabIcon = t.Icon;
           return (
             <button
               key={t.id}
               type="button"
+              role="tab"
+              aria-selected={activeTab === t.id}
               className={`manage-tab-btn ${activeTab === t.id ? "is-active" : ""}`}
-              onClick={() => setSearchParams({ tab: t.id })}
+              onClick={() => {
+                if (activeTab === t.id) return;
+                if (tabDirty && !window.confirm("You have unsaved changes in this tab. Leave without saving?")) {
+                  return;
+                }
+                setTabDirty(false);
+                setSearchParams({ tab: t.id });
+              }}
             >
               <TabIcon size={14} aria-hidden="true" />
               <span>{t.label}</span>
@@ -348,29 +378,41 @@ export default function EventManagePage() {
         >
           {activeTab === "overview" && <AnalyticsOverviewTab event={event} />}
           {activeTab === "builder" && (
-            <LandingBuilderTab key={event.id} event={event} onEventUpdated={setEvent} />
+            <LandingBuilderTab key={event.id} event={event} onEventUpdated={setEvent} onDirtyChange={setTabDirty} />
           )}
           {activeTab === "form" && (
-            <FormBuilderTab key={event.id} event={event} onEventUpdated={setEvent} />
+            <FormBuilderTab key={event.id} event={event} onEventUpdated={setEvent} onDirtyChange={setTabDirty} />
           )}
           {activeTab === "tickets" && (
-            <TicketsTab key={event.id} event={event} onEventUpdated={setEvent} />
+            <TicketsTab key={event.id} event={event} onEventUpdated={setEvent} onDirtyChange={setTabDirty} />
           )}
           {activeTab === "participants" && (
             <ParticipantsTab
               event={event}
-              onTotalCountChange={(total) => setLiveParticipantCount(total)}
+              onTotalCountChange={setLiveParticipantCount}
             />
           )}
           {activeTab === "details" && (
-            <EventDetailsTab key={event.id} event={event} onEventUpdated={setEvent} />
+            <EventDetailsTab key={event.id} event={event} onEventUpdated={setEvent} onDirtyChange={setTabDirty} />
           )}
         </Suspense>
       </div>
 
       {confirmDeleteOpen && (
-        <div className="preview-modal-backdrop" role="dialog" aria-modal="true" aria-label="Confirm event deletion">
-          <div className="preview-modal-backdrop__inner anim-scale" style={{ maxWidth: 460 }}>
+        <div
+          className="preview-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm event deletion"
+          onClick={() => !deleting && setConfirmDeleteOpen(false)}
+        >
+          <div
+            ref={deleteDialogRef}
+            tabIndex={-1}
+            className="preview-modal-backdrop__inner anim-scale"
+            style={{ maxWidth: 460 }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="preview-modal-backdrop__bar">
               <strong>Delete Event?</strong>
               <button

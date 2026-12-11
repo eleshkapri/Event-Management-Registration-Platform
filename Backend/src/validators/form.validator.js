@@ -19,9 +19,26 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^[+\d\s()-]{7,18}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+function isValidCalendarDate(dateStr) {
+  if (!DATE_RE.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+function hasValidPhoneDigits(phoneStr) {
+  if (!PHONE_RE.test(phoneStr)) return false;
+  return phoneStr.replace(/\D/g, "").length >= 6;
+}
+
 function optionalNumericBound(label) {
   return z
-    .union([z.number(), z.string(), z.null(), z.undefined()])
+    .union([z.number(), z.string(), z.null()])
+    .optional()
     .transform((val, ctx) => {
       if (val === null || val === undefined || String(val).trim() === "") {
         return undefined;
@@ -85,6 +102,13 @@ const formFieldSchema = z
         message: `"${field.label}" minimum length cannot be negative.`,
       });
     }
+    if (field.maxLength !== undefined && field.maxLength < 1) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["maxLength"],
+        message: `"${field.label}" maximum length must be at least 1.`,
+      });
+    }
     if (
       field.minLength !== undefined &&
       field.maxLength !== undefined &&
@@ -124,7 +148,18 @@ const updateFormSchema = z.object({
     .max(30, "A registration form can contain at most 30 fields.")
     .superRefine((fields, ctx) => {
       const seenLabels = new Set();
+      const seenIds = new Set();
       for (let i = 0; i < fields.length; i += 1) {
+        if (seenIds.has(fields[i].id)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [i, "id"],
+            message: `Duplicate field ID "${fields[i].id}". Each field ID must be unique.`,
+          });
+          return;
+        }
+        seenIds.add(fields[i].id);
+
         const key = fields[i].label.toLowerCase();
         if (seenLabels.has(key)) {
           ctx.addIssue({
@@ -143,7 +178,7 @@ const updateFormSchema = z.object({
  * Shared server-side dynamic registration validator reused when visitors register.
  */
 function validateDynamicSubmission(fields = [], rawAnswers = {}) {
-  const answers = rawAnswers && typeof rawAnswers === "object" ? rawAnswers : {};
+  const answers = rawAnswers && typeof rawAnswers === "object" && !Array.isArray(rawAnswers) ? rawAnswers : {};
   const fieldErrors = {};
   const sanitizedData = {};
   let participantName = "";
@@ -155,7 +190,10 @@ function validateDynamicSubmission(fields = [], rawAnswers = {}) {
 
     if (field.type === "checkbox") {
       const selected = Array.isArray(rawVal)
-        ? rawVal.map((item) => sanitizeText(item, 120)).filter(Boolean)
+        ? rawVal
+            .filter((item) => typeof item === "string")
+            .map((item) => sanitizeText(item, 120))
+            .filter(Boolean)
         : [];
       if (field.required && selected.length === 0) {
         fieldErrors[field.label] = `${field.label} is required.`;
@@ -172,15 +210,36 @@ function validateDynamicSubmission(fields = [], rawAnswers = {}) {
       continue;
     }
 
-    const cleanVal = sanitizeText(rawVal ?? "", field.type === "long_text" ? 1200 : 240);
-    if (field.required && !cleanVal) {
+    if (
+      rawVal !== undefined &&
+      rawVal !== null &&
+      typeof rawVal !== "string" &&
+      !(field.type === "number" && typeof rawVal === "number")
+    ) {
+      fieldErrors[field.label] = `Please provide a valid value for ${field.label}.`;
+      continue;
+    }
+
+    const rawText = sanitizeText(rawVal ?? "", 5000);
+    const maxCap = field.type === "long_text" ? 1200 : 240;
+
+    if (field.required && !rawText) {
       fieldErrors[field.label] = `${field.label} is required.`;
       continue;
     }
-    if (!cleanVal) {
+    if (!rawText) {
       sanitizedData[field.label] = "";
       continue;
     }
+
+    if ((field.type === "short_text" || field.type === "long_text") && field.maxLength !== undefined) {
+      if (rawText.length > field.maxLength) {
+        fieldErrors[field.label] = `${field.label} must not exceed ${field.maxLength} characters.`;
+        continue;
+      }
+    }
+
+    const cleanVal = rawText.slice(0, maxCap);
 
     if (field.type === "email") {
       if (!EMAIL_RE.test(cleanVal)) {
@@ -189,7 +248,7 @@ function validateDynamicSubmission(fields = [], rawAnswers = {}) {
       }
       if (!participantEmail) participantEmail = cleanVal.toLowerCase();
     } else if (field.type === "phone") {
-      if (!PHONE_RE.test(cleanVal)) {
+      if (!hasValidPhoneDigits(cleanVal)) {
         fieldErrors[field.label] = `Please enter a valid phone number for ${field.label}.`;
         continue;
       }
@@ -214,17 +273,18 @@ function validateDynamicSubmission(fields = [], rawAnswers = {}) {
         continue;
       }
     } else if (field.type === "date") {
-      if (!DATE_RE.test(cleanVal)) {
+      if (!isValidCalendarDate(cleanVal)) {
         fieldErrors[field.label] = `Please provide a valid date for ${field.label}.`;
+        continue;
+      }
+    } else if (field.type === "file") {
+      if (cleanVal.includes("..") || cleanVal.includes("\\") || cleanVal.includes("/")) {
+        fieldErrors[field.label] = `Invalid filename for ${field.label}.`;
         continue;
       }
     } else if (field.type === "short_text" || field.type === "long_text") {
       if (field.minLength !== undefined && cleanVal.length < field.minLength) {
         fieldErrors[field.label] = `${field.label} requires at least ${field.minLength} characters.`;
-        continue;
-      }
-      if (field.maxLength !== undefined && cleanVal.length > field.maxLength) {
-        fieldErrors[field.label] = `${field.label} must not exceed ${field.maxLength} characters.`;
         continue;
       }
       if (!participantName && /name/i.test(field.label)) {
@@ -235,13 +295,18 @@ function validateDynamicSubmission(fields = [], rawAnswers = {}) {
     sanitizedData[field.label] = cleanVal;
   }
 
+  const fallbackEmailRaw = sanitizeText(answers["Email Address"] || "", 120).toLowerCase();
+  const fallbackPhoneRaw = sanitizeText(answers["Phone Number"] || "", 40);
+
   return {
     valid: Object.keys(fieldErrors).length === 0,
     fieldErrors,
     submittedData: sanitizedData,
     participantName: participantName || sanitizeText(answers["Full Name"] || "", 120),
-    participantEmail: participantEmail || sanitizeText(answers["Email Address"] || "", 120).toLowerCase(),
-    participantPhone: participantPhone || sanitizeText(answers["Phone Number"] || "", 40),
+    participantEmail:
+      participantEmail || (EMAIL_RE.test(fallbackEmailRaw) ? fallbackEmailRaw : ""),
+    participantPhone:
+      participantPhone || (hasValidPhoneDigits(fallbackPhoneRaw) ? fallbackPhoneRaw : ""),
   };
 }
 

@@ -80,6 +80,8 @@ const registrationSchema = new mongoose.Schema(
 
 registrationSchema.index({ organizationId: 1, createdAt: -1 });
 registrationSchema.index({ eventId: 1, participantEmail: 1 });
+registrationSchema.index({ eventId: 1, createdAt: -1 });
+registrationSchema.index({ eventId: 1, ticketCategoryId: 1 });
 registrationSchema.index({ eventId: 1, status: 1, participantEmail: 1 });
 registrationSchema.index({ eventId: 1, status: 1, participantPhoneNormalized: 1 });
 

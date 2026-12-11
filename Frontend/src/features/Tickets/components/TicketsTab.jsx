@@ -25,9 +25,9 @@ function getWindowBadge(eventStatus, regStart, regEnd, remainingEventSeats) {
   return { tone: "teal", label: `Registration open • ${remainingEventSeats} seats left` };
 }
 
-export default function TicketsTab({ event, onEventUpdated }) {
+export default function TicketsTab({ event, onEventUpdated, onDirtyChange }) {
   const { showToast } = usePlatform();
-  const [maxCapacity, setMaxCapacity] = useState(event.maxCapacity || 200);
+  const [maxCapacity, setMaxCapacity] = useState(String(event.maxCapacity || 200));
   const [regStart, setRegStart] = useState(event.registrationStartDate || "");
   const [regEnd, setRegEnd] = useState(event.registrationEndDate || "");
   const [categories, setCategories] = useState(() =>
@@ -36,6 +36,11 @@ export default function TicketsTab({ event, onEventUpdated }) {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const markDirty = (dirty) => {
+    setHasUnsavedChanges(dirty);
+    onDirtyChange?.(dirty);
+  };
 
   const totalTierSeats = categories.reduce((s, c) => s + Number(c.quantity || 0), 0);
   const totalRegistered = categories.reduce((s, c) => s + Number(c.registeredCount || 0), 0);
@@ -47,29 +52,33 @@ export default function TicketsTab({ event, onEventUpdated }) {
   );
 
   const addCategory = () => {
+    if (categories.length >= 12) {
+      setError("Up to 12 ticket categories are allowed per event.");
+      return;
+    }
     setCategories((prev) => [
       ...prev,
       {
-        id: `tkt_${Date.now()}`,
+        id: `tkt_${Date.now()}_${prev.length}`,
         name: `Pass Tier ${prev.length + 1}`,
         description: "Complimentary admission pass",
         quantity: 50,
         registeredCount: 0,
       },
     ]);
-    setHasUnsavedChanges(true);
+    markDirty(true);
     setError("");
   };
 
   const updateCategory = (id, patch) => {
     setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
-    setHasUnsavedChanges(true);
+    markDirty(true);
     setError("");
   };
 
   const removeCategory = (id) => {
     setCategories((prev) => prev.filter((x) => x.id !== id));
-    setHasUnsavedChanges(true);
+    markDirty(true);
     setError("");
   };
 
@@ -78,12 +87,16 @@ export default function TicketsTab({ event, onEventUpdated }) {
     setError("");
 
     const cap = Number(maxCapacity);
-    if (!Number.isFinite(cap) || cap < 1) {
-      setError("Maximum event capacity must be at least 1 seat.");
+    if (!Number.isInteger(cap) || cap < 1 || cap > 50000) {
+      setError("Maximum event capacity must be a whole number between 1 and 50,000 seats.");
       return;
     }
     if (cap < totalRegistered) {
       setError(`Maximum event capacity (${cap}) cannot be lower than the ${totalRegistered} seats already claimed.`);
+      return;
+    }
+    if (categories.length < 1 || categories.length > 12) {
+      setError("Events must have between 1 and 12 ticket categories.");
       return;
     }
     if (regStart && regEnd && new Date(regEnd) <= new Date(regStart)) {
@@ -106,8 +119,8 @@ export default function TicketsTab({ event, onEventUpdated }) {
 
       const qty = Number(cat.quantity);
       const claimed = Number(cat.registeredCount || 0);
-      if (!Number.isFinite(qty) || qty < 1) {
-        setError(`"${cleanName}" must allow at least 1 seat.`);
+      if (!Number.isInteger(qty) || qty < 1 || qty > 50000) {
+        setError(`"${cleanName}" limit must be a whole number between 1 and 50,000 seats.`);
         return;
       }
       if (qty < claimed) {
@@ -130,11 +143,11 @@ export default function TicketsTab({ event, onEventUpdated }) {
         })),
       });
 
-      setMaxCapacity(res.event.maxCapacity);
+      setMaxCapacity(String(res.event.maxCapacity));
       setRegStart(res.event.registrationStartDate || "");
       setRegEnd(res.event.registrationEndDate || "");
       setCategories(res.event.ticketCategories || []);
-      setHasUnsavedChanges(false);
+      markDirty(false);
       onEventUpdated?.(res.event);
       showToast("Ticket categories & capacity limits saved.");
     } catch (err) {
@@ -176,8 +189,8 @@ export default function TicketsTab({ event, onEventUpdated }) {
             className="input"
             value={maxCapacity}
             onChange={(e) => {
-              setMaxCapacity(Number(e.target.value));
-              setHasUnsavedChanges(true);
+              setMaxCapacity(e.target.value);
+              markDirty(true);
               setError("");
             }}
           />
@@ -197,7 +210,7 @@ export default function TicketsTab({ event, onEventUpdated }) {
             value={regStart}
             onChange={(e) => {
               setRegStart(e.target.value);
-              setHasUnsavedChanges(true);
+              markDirty(true);
               setError("");
             }}
           />
@@ -212,7 +225,7 @@ export default function TicketsTab({ event, onEventUpdated }) {
             value={regEnd}
             onChange={(e) => {
               setRegEnd(e.target.value);
-              setHasUnsavedChanges(true);
+              markDirty(true);
               setError("");
             }}
           />
@@ -257,8 +270,9 @@ export default function TicketsTab({ event, onEventUpdated }) {
             >
               <div className="ticket-tier-card__top">
                 <div className="field-group">
-                  <label>Category Name</label>
+                  <label htmlFor={`tkt-name-${cat.id}`}>Category Name</label>
                   <input
+                    id={`tkt-name-${cat.id}`}
                     className="input"
                     value={cat.name}
                     maxLength={80}
@@ -266,14 +280,15 @@ export default function TicketsTab({ event, onEventUpdated }) {
                   />
                 </div>
                 <div className="field-group">
-                  <label>Seat Limit</label>
+                  <label htmlFor={`tkt-qty-${cat.id}`}>Seat Limit</label>
                   <input
+                    id={`tkt-qty-${cat.id}`}
                     type="number"
                     min={Math.max(1, claimed)}
                     max={50000}
                     className="input"
                     value={cat.quantity}
-                    onChange={(e) => updateCategory(cat.id, { quantity: Number(e.target.value) })}
+                    onChange={(e) => updateCategory(cat.id, { quantity: e.target.value })}
                   />
                 </div>
                 <button
@@ -289,8 +304,9 @@ export default function TicketsTab({ event, onEventUpdated }) {
               </div>
 
               <div className="field-group">
-                <label>Description</label>
+                <label htmlFor={`tkt-desc-${cat.id}`}>Description</label>
                 <input
+                  id={`tkt-desc-${cat.id}`}
                   className="input"
                   value={cat.description || ""}
                   maxLength={260}
@@ -305,7 +321,7 @@ export default function TicketsTab({ event, onEventUpdated }) {
                   <strong>{effectiveRemaining} remaining</strong>
                 </div>
                 <div className="bar">
-                  <span style={{ width: `${pct}%` }} />
+                  <span style={{ transform: `scaleX(${pct / 100})` }} />
                 </div>
               </div>
             </article>

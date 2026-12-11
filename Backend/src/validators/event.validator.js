@@ -22,6 +22,25 @@ function validateOptionalHttpField(label) {
     .transform((val) => (val ? sanitizeHttpUrl(val) : ""));
 }
 
+function optionalEventWindowField(label) {
+  return z
+    .string()
+    .optional()
+    .transform((v) => sanitizeText(v ?? "", 40))
+    .superRefine((val, ctx) => {
+      if (val && Number.isNaN(new Date(val).getTime())) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${label} is not a valid date/time.`,
+        });
+      }
+    });
+}
+
+function hasEnoughPhoneDigits(phoneStr) {
+  return PHONE_RE.test(phoneStr) && phoneStr.replace(/\D/g, "").length >= 6;
+}
+
 function validateMediaField(fallback = "") {
   return z
     .string()
@@ -100,7 +119,7 @@ const baseEventFields = {
     .string()
     .optional()
     .transform((v) => sanitizeText(v ?? "", 40))
-    .refine((v) => !v || PHONE_RE.test(v), "Please enter a valid contact phone number."),
+    .refine((v) => !v || hasEnoughPhoneDigits(v), "Please enter a valid contact phone number."),
   bannerUrl: validateMediaField("/images/hero-auditorium.jpg"),
   logoUrl: validateMediaField(""),
   galleryImages: z
@@ -124,14 +143,8 @@ const baseEventFields = {
     .min(1, "Maximum capacity must be at least 1 seat.")
     .max(50000, "Maximum capacity cannot exceed 50,000.")
     .default(150),
-  registrationStartDate: z
-    .string()
-    .optional()
-    .transform((v) => sanitizeText(v ?? "", 40)),
-  registrationEndDate: z
-    .string()
-    .optional()
-    .transform((v) => sanitizeText(v ?? "", 40)),
+  registrationStartDate: optionalEventWindowField("Registration open date"),
+  registrationEndDate: optionalEventWindowField("Registration close date"),
 };
 
 const createEventSchema = z
@@ -154,16 +167,18 @@ const createEventSchema = z
         message: "Meeting link is required for online and hybrid events.",
       });
     }
-    if (
-      data.registrationStartDate &&
-      data.registrationEndDate &&
-      data.registrationEndDate < data.registrationStartDate
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["registrationEndDate"],
-        message: "Registration closing time must be after opening time.",
-      });
+    if (data.registrationStartDate || data.registrationEndDate) {
+      const start = data.registrationStartDate ? new Date(data.registrationStartDate) : new Date();
+      const end = data.registrationEndDate
+        ? new Date(data.registrationEndDate)
+        : new Date(`${data.date}T23:59:59Z`);
+      if (end <= start) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["registrationEndDate"],
+          message: "Registration closing time must be after opening time.",
+        });
+      }
     }
   });
 

@@ -32,7 +32,7 @@ const organizationSchema = new mongoose.Schema(
       type: String,
       default: "",
       trim: true,
-      maxlength: 300,
+      maxlength: 1024,
     },
     description: {
       type: String,

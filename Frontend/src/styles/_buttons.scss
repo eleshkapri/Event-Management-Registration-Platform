@@ -111,7 +111,8 @@
     border-color: rgba(185, 28, 28, 0.2);
 
     &:hover:not(:disabled) {
-      filter: brightness(0.96);
+      background: color-mix(in srgb, var(--status-danger-bg) 84%, var(--status-danger-text) 16%);
+      border-color: color-mix(in srgb, var(--status-danger-text) 35%, transparent);
     }
   }
 

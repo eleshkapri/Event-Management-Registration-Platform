@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const mongoose = require("mongoose");
 const Event = require("../models/event.model");
+const Organization = require("../models/organization.model");
 const Registration = require("../models/registration.model");
 const { sendRegistrationConfirmationEmail } = require("../services/email.service");
 const { generateTicketQrAssets, resolveClientOrigin } = require("../services/qr.service");
@@ -143,7 +144,13 @@ async function registerParticipantController(req, res) {
       });
     }
 
-    const { ticketCategoryId, submittedData } = req.body || {};
+    const { ticketCategoryId, submittedData, _hp_website } = req.body || {};
+    if (
+      (typeof _hp_website === "string" && _hp_website.trim()) ||
+      (submittedData && typeof submittedData._hp_website === "string" && submittedData._hp_website.trim())
+    ) {
+      return res.status(400).json({ message: "Automated form submission blocked." });
+    }
     if (!ticketCategoryId || !mongoose.isValidObjectId(String(ticketCategoryId))) {
       return res.status(400).json({ message: "Please select a valid ticket category." });
     }
@@ -182,6 +189,12 @@ async function registerParticipantController(req, res) {
 
     const normalizedPhone =
       fallbackPhone !== "—" ? normalizeAttendeePhone(fallbackPhone) : "";
+
+    if (normalizedPhone.length < 6 && fallbackPhone !== "—") {
+      return res.status(400).json({
+        message: "Please enter a valid phone number containing digits.",
+      });
+    }
 
     const eventKey = String(event._id);
     const candidateLocks = [`${eventKey}:email:${fallbackEmail}`];
@@ -259,13 +272,32 @@ async function registerParticipantController(req, res) {
     });
     reservedSeat = null;
 
-    const qrAssets = await generateTicketQrAssets({
-      registrationId: registrationDoc.registrationId,
-      event,
-      participantName: registrationDoc.participantName,
-      ticketCategoryName: registrationDoc.ticketCategoryName,
-      clientUrl: resolveClientOrigin(req.headers.origin),
-    });
+    // Release identity locks once confirmed registration is committed so email/QR doesn't stall traffic.
+    for (const lockKey of acquiredLocks) {
+      activeRegistrationIdentityLocks.delete(lockKey);
+    }
+    acquiredLocks.length = 0;
+
+    let qrAssets = {
+      ticketUrl: "",
+      eventUrl: "",
+      notepadSummary: "",
+      qrDataUrl: "",
+      eventQrDataUrl: "",
+      notepadQrDataUrl: "",
+      qrPngBuffer: null,
+    };
+    try {
+      qrAssets = await generateTicketQrAssets({
+        registrationId: registrationDoc.registrationId,
+        event,
+        participantName: registrationDoc.participantName,
+        ticketCategoryName: registrationDoc.ticketCategoryName,
+        clientUrl: resolveClientOrigin(req.headers.origin),
+      });
+    } catch {
+      // keep registration confirmed cleanly even if QR image generation encounters an error
+    }
 
     const emailResult = await Promise.race([
       sendRegistrationConfirmationEmail({
@@ -319,12 +351,12 @@ async function registerParticipantController(req, res) {
         },
       },
     });
-  } catch (err) {
+  } catch {
     if (reservedSeat) {
       await releaseTicketSeatAtomically(reservedSeat).catch(() => {});
     }
     return res.status(500).json({
-      message: err?.message || "Could not complete registration. Please try again.",
+      message: "Could not complete registration. Please try again.",
     });
   } finally {
     for (const lockKey of acquiredLocks) {
@@ -341,17 +373,32 @@ async function getPublicTicketPassController(req, res) {
     }
 
     const reg = await Registration.findOne({ registrationId: cleanId })
-      .populate("eventId", "slug name date startTime endTime mode venue meetingLink bannerUrl category organizerDetails status")
+      .populate(
+        "eventId",
+        "slug name date startTime endTime mode venue meetingLink bannerUrl category organizerDetails status organizationId"
+      )
       .lean();
 
-    if (!reg || !reg.eventId || reg.eventId.status === "takedown") {
+    const ev = reg?.eventId;
+    if (!reg || !ev || ev.status === "takedown" || ev.status === "draft") {
       return res.status(404).json({ message: "Ticket pass could not be found." });
     }
 
-    const ev = reg.eventId;
+    const ownerOrg = ev.organizationId
+      ? await Organization.findById(ev.organizationId).select("isActive").lean()
+      : null;
+    if (ownerOrg && ownerOrg.isActive === false) {
+      return res.status(404).json({ message: "Ticket pass could not be found." });
+    }
+
+    const safePublicEvent = {
+      ...ev,
+      meetingLink: ev.status === "published" ? ev.meetingLink : "",
+    };
+
     const qrAssets = await generateTicketQrAssets({
       registrationId: reg.registrationId,
-      event: ev,
+      event: safePublicEvent,
       participantName: reg.participantName,
       ticketCategoryName: reg.ticketCategoryName,
       clientUrl: resolveClientOrigin(req.headers.origin),

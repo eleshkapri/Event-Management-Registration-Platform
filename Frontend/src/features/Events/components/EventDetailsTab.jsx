@@ -5,7 +5,9 @@ import { trackPointerSpotlight } from "../../../utils/spotlight";
 import { updateEventDetails } from "../event.api";
 import GalleryMediaUploader from "./GalleryMediaUploader";
 
-export default function EventDetailsTab({ event, onEventUpdated }) {
+const PHONE_RE = /^[+\d\s()-]{7,20}$/;
+
+export default function EventDetailsTab({ event, onEventUpdated, onDirtyChange }) {
   const { showToast } = usePlatform();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -29,7 +31,13 @@ export default function EventDetailsTab({ event, onEventUpdated }) {
   });
 
   const setField = (key, value) => {
-    setForm((p) => ({ ...p, [key]: value }));
+    setForm((p) => {
+      const next = { ...p, [key]: value };
+      if (key === "mode" && value === "online") next.venue = "";
+      if (key === "mode" && value === "offline") next.meetingLink = "";
+      return next;
+    });
+    onDirtyChange?.(true);
     setError("");
   };
 
@@ -41,8 +49,20 @@ export default function EventDetailsTab({ event, onEventUpdated }) {
       setError("Event name must be at least 3 characters.");
       return;
     }
+    if (form.category.trim().length < 2) {
+      setError("Event category must be at least 2 characters.");
+      return;
+    }
     if (form.description.trim().length < 15) {
       setError("Event description must be at least 15 characters.");
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date.trim())) {
+      setError("Please select a valid event date.");
+      return;
+    }
+    if (!/^\d{2}:\d{2}$/.test(form.startTime.trim()) || !/^\d{2}:\d{2}$/.test(form.endTime.trim())) {
+      setError("Start and end times must use HH:MM format.");
       return;
     }
     if (form.mode !== "online" && !form.venue.trim()) {
@@ -53,6 +73,15 @@ export default function EventDetailsTab({ event, onEventUpdated }) {
       setError("A valid http:// or https:// meeting URL is required for online and hybrid events.");
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail.trim())) {
+      setError("Please enter a valid contact email address.");
+      return;
+    }
+    const cleanPhone = form.contactPhone.trim();
+    if (cleanPhone && (!PHONE_RE.test(cleanPhone) || cleanPhone.replace(/\D/g, "").length < 6)) {
+      setError("Please enter a valid contact phone number.");
+      return;
+    }
     if (!isSafeHttpUrl(form.promoVideoUrl)) {
       setError("Promotional video URL must start with http:// or https://.");
       return;
@@ -60,7 +89,13 @@ export default function EventDetailsTab({ event, onEventUpdated }) {
 
     setSaving(true);
     try {
-      const res = await updateEventDetails(event.id, form);
+      const payload = {
+        ...form,
+        venue: form.mode === "online" ? "" : form.venue.trim(),
+        meetingLink: form.mode === "offline" ? "" : form.meetingLink.trim(),
+      };
+      const res = await updateEventDetails(event.id, payload);
+      onDirtyChange?.(false);
       onEventUpdated?.(res.event);
       showToast("Event details & media saved.");
     } catch (err) {

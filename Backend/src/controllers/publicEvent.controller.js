@@ -1,19 +1,32 @@
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const Event = require("../models/event.model");
+const Organization = require("../models/organization.model");
 const TicketCategory = require("../models/ticketCategory.model");
+const TokenBlacklist = require("../models/tokenBlacklist.model");
 const { extractToken } = require("../middlewares/auth.middleware");
 const { evaluateRegistrationAvailability } = require("../services/ticket.service");
-const { getJwtSecret } = require("../utils/security");
+const { getJwtSecret, hashTokenDigest } = require("../utils/security");
 
-function resolveOptionalOrgId(req) {
+async function resolveOptionalOrgId(req) {
   const token = extractToken(req);
   if (!token) return null;
   try {
-    const decoded = jwt.verify(token, getJwtSecret());
-    if (decoded?.id && mongoose.isValidObjectId(decoded.id)) {
-      return String(decoded.id);
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] });
+    if (!decoded?.id || !mongoose.isValidObjectId(decoded.id)) {
+      return null;
     }
+    const tokenDigest = hashTokenDigest(token);
+    const blacklisted = await TokenBlacklist.exists({
+      token: { $in: [tokenDigest, token] },
+    });
+    if (blacklisted) return null;
+
+    const viewerOrg = await Organization.findById(decoded.id).select("isActive role").lean();
+    if (!viewerOrg || viewerOrg.isActive === false || viewerOrg.role === "admin") {
+      return null;
+    }
+    return String(viewerOrg._id);
   } catch {
     // treat invalid or expired cookies as anonymous visitor
   }
@@ -59,7 +72,7 @@ async function getPublicEventBySlugController(req, res) {
       });
     }
 
-    const viewerOrgId = resolveOptionalOrgId(req);
+    const viewerOrgId = await resolveOptionalOrgId(req);
     const ownerOrgId = String(event.organizationId?._id || event.organizationId || "");
     const isOwnerViewer = Boolean(viewerOrgId && ownerOrgId && viewerOrgId === ownerOrgId);
 
@@ -98,6 +111,7 @@ async function getPublicEventBySlugController(req, res) {
         galleryImages: Array.isArray(event.galleryImages) ? event.galleryImages : [],
         promoVideoUrl: event.promoVideoUrl,
         status: event.status,
+        isOwner: isOwnerViewer,
         isOwnerDraftPreview: event.status === "draft" && isOwnerViewer,
         registrationStartDate: event.registrationStartDate,
         registrationEndDate: event.registrationEndDate,

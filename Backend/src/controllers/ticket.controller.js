@@ -46,12 +46,21 @@ async function updateEventTicketsController(req, res) {
       }
     }
 
-    // Delete removed categories (verified empty above)
+    // Delete removed categories only when registeredCount is still 0 (prevents concurrent registration race)
     const idsToDelete = existingDocs
       .filter((existing) => !keptIds.has(String(existing._id)))
       .map((existing) => existing._id);
     if (idsToDelete.length > 0) {
-      await TicketCategory.deleteMany({ _id: { $in: idsToDelete }, eventId: event._id });
+      const delRes = await TicketCategory.deleteMany({
+        _id: { $in: idsToDelete },
+        eventId: event._id,
+        registeredCount: 0,
+      });
+      if (delRes.deletedCount !== idsToDelete.length) {
+        return res.status(409).json({
+          message: "One or more removed ticket categories just received a registration. Refresh and try again.",
+        });
+      }
     }
 
     // Update existing or insert newly added categories in order
@@ -82,7 +91,6 @@ async function updateEventTicketsController(req, res) {
     }
 
     event.maxCapacity = maxCapacity;
-    event.claimedCount = totalClaimed;
     event.registrationStartDate = registrationStartDate;
     event.registrationEndDate = registrationEndDate;
     await event.save();

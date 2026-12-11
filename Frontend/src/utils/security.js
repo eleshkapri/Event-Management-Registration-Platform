@@ -2,7 +2,8 @@
  * Frontend input sanitization, safe URL/email checks, and magic-byte upload validation helpers.
  */
 
-const HTML_TAG_RE = /<[^>]*>/g;
+const HTML_TAG_RE = /<[^<>]*>/g;
+const UNCLOSED_TAG_TAIL_RE = /<[a-z!/][^>]*$/i;
 const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -21,10 +22,14 @@ function stripControlChars(str) {
 
 export function sanitizeText(value, maxLength = 500) {
   if (value === null || value === undefined) return "";
-  return stripControlChars(String(value))
-    .replace(HTML_TAG_RE, "")
-    .trim()
-    .slice(0, maxLength);
+  let clean = stripControlChars(String(value));
+  for (;;) {
+    const next = clean.replace(HTML_TAG_RE, "");
+    if (next === clean) break;
+    clean = next;
+  }
+  clean = clean.replace(UNCLOSED_TAG_TAIL_RE, "");
+  return clean.trim().slice(0, maxLength);
 }
 
 export function sanitizeSlug(value, fallback = "event") {
@@ -64,31 +69,41 @@ export function isSafeHttpUrl(url) {
 }
 
 export function resolveApiOrigin() {
-  const envUrl = typeof import.meta !== "undefined" ? import.meta.env?.VITE_API_URL : "";
+  const isDev = typeof import.meta !== "undefined" && Boolean(import.meta.env?.DEV);
+  const envUrl = typeof import.meta !== "undefined" ? String(import.meta.env?.VITE_API_URL || "").trim() : "";
+
   if (envUrl) {
     try {
       const parsed = new URL(envUrl);
+      const isLocalBackend =
+        (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") &&
+        parsed.port === "3000";
+      // In Vite dev, use relative proxy paths so localhost, 127.0.0.1, and LAN mobile QR devices share first-party cookies.
+      if (isDev && isLocalBackend) {
+        return "";
+      }
       if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.origin;
     } catch {
       // fall back safely
     }
   }
-  if (typeof window !== "undefined") {
-    const host = window.location.hostname;
-    if (host && host !== "localhost" && host !== "127.0.0.1") {
-      return window.location.origin;
-    }
+
+  if (isDev) {
+    return "";
   }
-  return "http://localhost:3000";
+  return typeof window !== "undefined" ? window.location.origin : "";
 }
 
 export function safeMediaSrc(url, fallback = "/images/hero-auditorium.jpg") {
   if (!url || typeof url !== "string") return fallback;
   const trimmed = url.trim();
-  if (trimmed.startsWith("/images/") && !trimmed.includes("..")) {
+  if (!trimmed || trimmed.includes("..") || trimmed.includes("\\")) {
+    return fallback;
+  }
+  if (trimmed.startsWith("/images/")) {
     return trimmed;
   }
-  if (trimmed.startsWith("/uploads/") && !trimmed.includes("..")) {
+  if (trimmed.startsWith("/uploads/")) {
     return `${resolveApiOrigin()}${trimmed}`;
   }
   try {
@@ -164,7 +179,11 @@ export async function validateImageWithSignature(file, maxSizeMb = 3) {
       bytes[0] === 0x89 &&
       bytes[1] === 0x50 &&
       bytes[2] === 0x4e &&
-      bytes[3] === 0x47;
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a;
     const isJpg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
     const isWebp =
       bytes.length >= 12 &&

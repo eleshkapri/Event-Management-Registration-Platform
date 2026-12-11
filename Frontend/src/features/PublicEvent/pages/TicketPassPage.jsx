@@ -11,10 +11,13 @@ export default function TicketPassPage() {
   const { registrationId } = useParams();
   const { organization } = useAuth();
   const [ticket, setTicket] = useState(null);
-  const [loadedId, setLoadedId] = useState("");
+  const [loadedKey, setLoadedKey] = useState("");
+  const [retryTick, setRetryTick] = useState(0);
   const [error, setError] = useState("");
+  const [errorStatus, setErrorStatus] = useState(0);
 
-  const loading = loadedId !== registrationId;
+  const requestKey = `${registrationId}:${retryTick}`;
+  const loading = loadedKey !== requestKey;
 
   useEffect(() => {
     let cancelled = false;
@@ -24,25 +27,29 @@ export default function TicketPassPage() {
         if (cancelled) return;
         setTicket(res.ticket);
         setError("");
+        setErrorStatus(0);
       } catch (err) {
         if (cancelled) return;
         setTicket(null);
+        setErrorStatus(err?.response?.status || 500);
         setError(err?.response?.data?.message || "This ticket pass could not be found.");
       } finally {
-        if (!cancelled) setLoadedId(registrationId);
+        if (!cancelled) setLoadedKey(requestKey);
       }
     }
     loadTicket();
     return () => {
       cancelled = true;
     };
-  }, [registrationId]);
+  }, [registrationId, requestKey]);
+
+  const homeDestination = organization?.role === "admin" ? "/admin" : organization ? "/" : "/login";
 
   return (
     <div className="public-page-shell">
       <header className="public-topbar">
         <Link
-          to={ticket?.event?.slug ? `/event/${ticket.event.slug}` : "/"}
+          to={ticket?.event?.slug ? `/event/${ticket.event.slug}` : homeDestination}
           className="public-topbar__brand"
         >
           <img src="/favicon.svg" alt="EventCraft" />
@@ -56,8 +63,8 @@ export default function TicketPassPage() {
             </Link>
           )}
           {organization ? (
-            <Link to="/" className="btn btn--secondary btn--sm">
-              Dashboard
+            <Link to={organization.role === "admin" ? "/admin" : "/"} className="btn btn--secondary btn--sm">
+              {organization.role === "admin" ? "Admin Console" : "Dashboard"}
             </Link>
           ) : (
             <Link to="/login" className="btn btn--secondary btn--sm">
@@ -75,9 +82,22 @@ export default function TicketPassPage() {
           <div className="card empty-state public-not-found" role="status">
             <h2>Ticket Pass Not Found</h2>
             <p>{error || "Check your Registration ID or scan the pass QR code again."}</p>
-            <Link to="/" className="btn btn--primary btn--sm">
-              Back to EventCraft
-            </Link>
+            <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", justifyContent: "center" }}>
+              {errorStatus >= 500 && (
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={() => setRetryTick((n) => n + 1)}
+                >
+                  Retry Verification
+                </button>
+              )}
+              {organization && (
+                <Link to={organization.role === "admin" ? "/admin" : "/"} className="btn btn--secondary btn--sm">
+                  {organization.role === "admin" ? "Admin Console" : "Organizer Dashboard"}
+                </Link>
+              )}
+            </div>
           </div>
         ) : (
           <RegistrationConfirmation confirmation={ticket} standaloneTicketView />

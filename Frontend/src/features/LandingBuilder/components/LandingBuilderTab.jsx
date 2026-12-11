@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -9,6 +9,7 @@ import {
   UploadCloudIcon,
 } from "../../../components/Icons";
 import { usePlatform } from "../../../context/platformContext";
+import { useModalAccessibility } from "../../../hooks/useMotion";
 import {
   FONT_PRESETS,
   LANDING_TEMPLATES,
@@ -78,7 +79,7 @@ function normalizeInitialConfig(event) {
   };
 }
 
-export default function LandingBuilderTab({ event, onEventUpdated }) {
+export default function LandingBuilderTab({ event, onEventUpdated, onDirtyChange }) {
   const { showToast } = usePlatform();
   const [draftConfig, setDraftConfig] = useState(() => normalizeInitialConfig(event));
   const [draftBannerUrl, setDraftBannerUrl] = useState(event?.bannerUrl || "/images/hero-auditorium.jpg");
@@ -97,6 +98,13 @@ export default function LandingBuilderTab({ event, onEventUpdated }) {
   const [uploadingAsset, setUploadingAsset] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const fullPreviewRef = useRef(null);
+  useModalAccessibility(fullPreviewOpen, () => setFullPreviewOpen(false), fullPreviewRef);
+
+  const markDirty = (dirty) => {
+    setHasUnsavedChanges(dirty);
+    onDirtyChange?.(dirty);
+  };
 
   const sections = draftConfig.sections || [];
 
@@ -109,7 +117,7 @@ export default function LandingBuilderTab({ event, onEventUpdated }) {
 
   const patchConfig = (patch) => {
     setDraftConfig((prev) => ({ ...prev, ...patch }));
-    setHasUnsavedChanges(true);
+    markDirty(true);
     setSaveError("");
   };
 
@@ -160,7 +168,7 @@ export default function LandingBuilderTab({ event, onEventUpdated }) {
         setDraftLogoUrl(res.url);
         showToast("Event emblem uploaded. Save changes to persist layout.");
       }
-      setHasUnsavedChanges(true);
+      markDirty(true);
     } catch (err) {
       showToast(err?.response?.data?.message || "Image upload failed.", "danger");
     } finally {
@@ -194,7 +202,7 @@ export default function LandingBuilderTab({ event, onEventUpdated }) {
       setDraftConfig(normalizeInitialConfig(res.event));
       setDraftBannerUrl(res.event.bannerUrl || "/images/hero-auditorium.jpg");
       setDraftLogoUrl(res.event.logoUrl || "");
-      setHasUnsavedChanges(false);
+      markDirty(false);
       onEventUpdated?.(res.event);
       showToast("Landing page layout & styles saved.");
     } catch (err) {
@@ -360,7 +368,7 @@ export default function LandingBuilderTab({ event, onEventUpdated }) {
                     className="btn btn--ghost btn--xs"
                     onClick={() => {
                       setDraftLogoUrl("");
-                      setHasUnsavedChanges(true);
+                      markDirty(true);
                     }}
                   >
                     Remove
@@ -368,7 +376,7 @@ export default function LandingBuilderTab({ event, onEventUpdated }) {
                 )}
               </div>
               <label className="dropzone-box" htmlFor="builder-logo-upload">
-                {draftLogoUrl ? (
+                  {safeMediaSrc(draftLogoUrl, "") ? (
                   <img src={safeMediaSrc(draftLogoUrl, "")} alt="Emblem" className="dropzone-box__avatar" />
                 ) : (
                   <UploadCloudIcon />
@@ -407,7 +415,7 @@ export default function LandingBuilderTab({ event, onEventUpdated }) {
                     {hl}
                     <button
                       type="button"
-                      style={{ border: "none", background: "transparent", cursor: "pointer", fontWeight: 700 }}
+                      style={{ border: "none", background: "transparent", cursor: "pointer", fontWeight: 700, color: "inherit" }}
                       onClick={() =>
                         patchConfig({
                           highlights: draftConfig.highlights.filter((_, i) => i !== idx),
@@ -462,10 +470,11 @@ export default function LandingBuilderTab({ event, onEventUpdated }) {
                 return (
                   <div
                     key={sec.id}
-                    draggable
-                    onDragStart={() => setDragIndex(idx)}
+                    draggable={!isExpanded}
+                    onDragStart={() => !isExpanded && setDragIndex(idx)}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={() => onDropSection(idx)}
+                    onDragEnd={() => setDragIndex(null)}
                     onMouseMove={trackPointerSpotlight}
                     className={`section-item-card spotlight-card ${isExpanded ? "is-expanded" : ""} ${
                       dragIndex === idx ? "is-dragging" : ""
@@ -603,8 +612,19 @@ export default function LandingBuilderTab({ event, onEventUpdated }) {
       </section>
 
       {fullPreviewOpen && (
-        <div className="preview-modal-backdrop" role="dialog" aria-modal="true" aria-label="Full landing page preview">
-          <div className="preview-modal-backdrop__inner anim-scale">
+        <div
+          className="preview-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Full landing page preview"
+          onClick={() => setFullPreviewOpen(false)}
+        >
+          <div
+            ref={fullPreviewRef}
+            tabIndex={-1}
+            className="preview-modal-backdrop__inner anim-scale"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="preview-modal-backdrop__bar">
               <strong>Live Preview — {event.name}</strong>
               <button type="button" className="btn btn--secondary btn--sm" onClick={() => setFullPreviewOpen(false)}>

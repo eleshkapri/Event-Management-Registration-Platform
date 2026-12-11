@@ -1,5 +1,6 @@
 const os = require("os");
 const QRCode = require("qrcode");
+const { isAllowedClientOrigin } = require("../utils/security");
 
 const QR_STYLE = {
   type: "png",
@@ -34,8 +35,10 @@ function pickLocalLanIpv4() {
 
 function resolveClientOrigin(candidate) {
   const configuredPublic = String(process.env.PUBLIC_URL || process.env.QR_BASE_URL || "").trim();
+  const safeCandidate =
+    candidate && isAllowedClientOrigin(candidate) ? String(candidate).trim() : "";
   const raw = String(
-    configuredPublic || candidate || process.env.CLIENT_URL || "http://localhost:5173"
+    configuredPublic || safeCandidate || process.env.CLIENT_URL || "http://localhost:5173"
   ).trim();
   try {
     const parsed = new URL(raw);
@@ -67,10 +70,12 @@ function buildNotepadTicketSummary({
   ticketUrl,
   eventUrl,
 }) {
-  const venueOrLink =
-    event?.mode === "online"
-      ? event?.meetingLink || "Online Event"
-      : event?.venue || "Venue TBA";
+  let venueOrLink = event?.venue || "Venue TBA";
+  if (event?.mode === "online") {
+    venueOrLink = event?.meetingLink || "Online Event";
+  } else if (event?.mode === "hybrid") {
+    venueOrLink = [event?.venue, event?.meetingLink].filter(Boolean).join(" | ") || "Hybrid Event";
+  }
 
   return [
     "==========================================",

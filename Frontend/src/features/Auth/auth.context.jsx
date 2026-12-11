@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { subscribeUnauthorized } from "../../services/api";
 import {
   getMe,
   loginAdmin,
@@ -8,17 +9,43 @@ import {
 } from "./auth.api";
 import { AuthContext } from "./authContext";
 
+function shouldProbeSessionOnMount() {
+  try {
+    if (localStorage.getItem("eventcraft_has_session") === "1") return true;
+    // Also clean legacy key smoothly if present from an older session
+    if (localStorage.getItem("eventcraft_token")) {
+      localStorage.removeItem("eventcraft_token");
+      return true;
+    }
+  } catch {
+    // ignore storage restriction
+  }
+  if (typeof window !== "undefined") {
+    const p = window.location.pathname;
+    if (p === "/" || p.startsWith("/events") || (p.startsWith("/admin") && p !== "/admin/login")) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function AuthProvider({ children }) {
   const [organization, setOrganization] = useState(null);
   const [initializing, setInitializing] = useState(true);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    const unsubscribe = subscribeUnauthorized(() => {
+      setOrganization(null);
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
     let active = true;
 
     async function restoreSession() {
-      const hasToken = Boolean(localStorage.getItem("eventcraft_token"));
-      if (!hasToken) {
+      if (!shouldProbeSessionOnMount()) {
         if (active) setInitializing(false);
         return;
       }
@@ -29,7 +56,6 @@ export function AuthProvider({ children }) {
           setOrganization(data?.organization || null);
         }
       } catch {
-        localStorage.removeItem("eventcraft_token");
         if (active) {
           setOrganization(null);
         }
@@ -46,7 +72,7 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const handleLogin = async ({ email, password }) => {
+  const handleLogin = useCallback(async ({ email, password }) => {
     setLoading(true);
     try {
       const data = await loginOrganization({ email, password });
@@ -55,9 +81,9 @@ export function AuthProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleAdminLogin = async ({ email, password }) => {
+  const handleAdminLogin = useCallback(async ({ email, password }) => {
     setLoading(true);
     try {
       const data = await loginAdmin({ email, password });
@@ -66,9 +92,9 @@ export function AuthProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleRegister = async (formValues) => {
+  const handleRegister = useCallback(async (formValues) => {
     setLoading(true);
     try {
       const data = await registerOrganization(formValues);
@@ -77,27 +103,29 @@ export function AuthProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleLogout = async () => {
-    await logoutOrganization();
-    setOrganization(null);
-  };
+  const handleLogout = useCallback(async () => {
+    try {
+      await logoutOrganization();
+    } finally {
+      setOrganization(null);
+    }
+  }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        organization,
-        setOrganization,
-        initializing,
-        loading,
-        handleLogin,
-        handleAdminLogin,
-        handleRegister,
-        handleLogout,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      organization,
+      setOrganization,
+      initializing,
+      loading,
+      handleLogin,
+      handleAdminLogin,
+      handleRegister,
+      handleLogout,
+    }),
+    [organization, initializing, loading, handleLogin, handleAdminLogin, handleRegister, handleLogout]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

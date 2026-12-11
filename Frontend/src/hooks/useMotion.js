@@ -50,8 +50,8 @@ export function useScrollReveal(depsKey = "") {
 }
 
 /**
- * Lightweight rAF scroll progress driver updating ONLY the compositor scroll rail
- * and scoped .lp-hero Y-translation parallax (zero documentElement invalidation).
+ * Lightweight rAF scroll progress driver updating ONLY cached compositor targets
+ * (.lp-scroll-rail__fill scaleX and scoped .lp-hero Y-translation parallax).
  */
 export function useScrollProgress(containerRef) {
   useEffect(() => {
@@ -59,32 +59,42 @@ export function useScrollProgress(containerRef) {
     let rafId = 0;
     let cachedMaxScroll = 1;
     let lastHeroP = -1;
+    let cachedRailEl = null;
+    let cachedHeroEl = null;
+
+    const cacheDomTargets = () => {
+      const scope = containerRef?.current || document;
+      cachedRailEl = scope.querySelector(".lp-scroll-rail__fill");
+      cachedHeroEl = scope.querySelector(".lp-hero");
+    };
 
     const measureScrollBounds = () => {
       const el = containerRef?.current;
       cachedMaxScroll = el
         ? Math.max(1, el.scrollHeight - el.clientHeight)
         : Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      cacheDomTargets();
     };
 
     const update = () => {
       rafId = 0;
       const el = containerRef?.current;
-      const scope = el || document;
       const y = el ? el.scrollTop : window.scrollY;
       const progress = Math.min(1, Math.max(0, y / cachedMaxScroll));
       const heroProgress = Number(Math.min(1, Math.max(0, y / 600)).toFixed(3));
 
-      const railFill = scope.querySelector(".lp-scroll-rail__fill");
-      if (railFill) {
-        railFill.style.transform = `scaleX(${progress.toFixed(4)})`;
+      if (!cachedRailEl || !cachedRailEl.isConnected || !cachedHeroEl || !cachedHeroEl.isConnected) {
+        cacheDomTargets();
+      }
+
+      if (cachedRailEl) {
+        cachedRailEl.style.transform = `scaleX(${progress.toFixed(4)})`;
       }
 
       if (heroProgress !== lastHeroP) {
         lastHeroP = heroProgress;
-        const heroEl = scope.querySelector(".lp-hero");
-        if (heroEl) {
-          heroEl.style.setProperty("--hero-p", String(heroProgress));
+        if (cachedHeroEl) {
+          cachedHeroEl.style.setProperty("--hero-p", String(heroProgress));
         }
       }
     };
@@ -107,7 +117,7 @@ export function useScrollProgress(containerRef) {
     let resizeObserver = null;
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(onResize);
-      resizeObserver.observe(containerRef?.current || document.body);
+      resizeObserver.observe(containerRef?.current || document.documentElement);
     }
 
     return () => {
@@ -120,16 +130,25 @@ export function useScrollProgress(containerRef) {
 }
 
 /**
- * Smoothly counts up KPI metrics on mount/update.
+ * Smoothly counts up numeric values while tracking mid-flight value so updates never snap to 0.
  */
 export function useCountUp(target, duration = 680) {
   const endVal = Number(target) || 0;
-  const [value, setValue] = useState(0);
-  const prevRef = useRef(0);
+  const [value, setValue] = useState(endVal);
+  const currentRef = useRef(endVal);
 
   useEffect(() => {
-    const startVal = prevRef.current;
+    const startVal = currentRef.current;
     if (startVal === endVal) return undefined;
+
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+    ) {
+      currentRef.current = endVal;
+      const id = requestAnimationFrame(() => setValue(endVal));
+      return () => cancelAnimationFrame(id);
+    }
 
     const startTime = performance.now();
     let frameId = 0;
@@ -137,11 +156,13 @@ export function useCountUp(target, duration = 680) {
     const step = (now) => {
       const progress = Math.min((now - startTime) / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setValue(Math.round(startVal + (endVal - startVal) * eased));
+      const nextVal = Math.round(startVal + (endVal - startVal) * eased);
+      currentRef.current = nextVal;
+      setValue(nextVal);
       if (progress < 1) {
         frameId = requestAnimationFrame(step);
       } else {
-        prevRef.current = endVal;
+        currentRef.current = endVal;
       }
     };
 
@@ -150,4 +171,64 @@ export function useCountUp(target, duration = 680) {
   }, [endVal, duration]);
 
   return value;
+}
+
+/**
+ * Shared accessibility helper for modals/dialogs: closes on Escape, traps Tab focus,
+ * and restores focus to the triggering element on close.
+ */
+export function useModalAccessibility(isOpen, onClose, dialogRef) {
+  const previousFocusRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const rafId = requestAnimationFrame(() => {
+      const container = dialogRef?.current;
+      if (!container) return;
+      const focusable = container.querySelector(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusable instanceof HTMLElement) {
+        focusable.focus();
+      } else {
+        container.focus();
+      }
+    });
+
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose?.();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef?.current) {
+        const items = Array.from(
+          dialogRef.current.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", onKeyDown);
+      if (previousFocusRef.current && previousFocusRef.current.isConnected) {
+        previousFocusRef.current.focus();
+      }
+    };
+  }, [isOpen, onClose, dialogRef]);
 }

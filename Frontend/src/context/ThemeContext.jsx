@@ -3,13 +3,21 @@ import { ThemeContext } from "./themeContext";
 
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem("eventcraft-theme");
-    return saved === "dark" ? "dark" : "light";
+    try {
+      const saved = localStorage.getItem("eventcraft-theme");
+      return saved === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
   });
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("eventcraft-theme", theme);
+    try {
+      localStorage.setItem("eventcraft-theme", theme);
+    } catch {
+      // ignore storage quota/privacy mode errors
+    }
   }, [theme]);
 
   const toggleTheme = () => setTheme((prev) => (prev === "light" ? "dark" : "light"));

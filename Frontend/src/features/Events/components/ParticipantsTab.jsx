@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { DownloadIcon, ExternalLinkIcon, SearchIcon } from "../../../components/Icons";
 import { usePlatform } from "../../../context/platformContext";
+import { useModalAccessibility } from "../../../hooks/useMotion";
 import { sanitizeSlug } from "../../../utils/security";
 import { exportEventParticipantsCsv, listEventParticipants } from "../event.api";
 
@@ -14,12 +15,15 @@ export default function ParticipantsTab({ event, onTotalCountChange }) {
   const [dateFilter, setDateFilter] = useState("");
 
   const [participants, setParticipants] = useState([]);
+  const [totalMatches, setTotalMatches] = useState(0);
   const [totalEventCount, setTotalEventCount] = useState(event?.claimedSeats ?? 0);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
   const [selected, setSelected] = useState(null);
+  const detailDialogRef = useRef(null);
+  useModalAccessibility(Boolean(selected), () => setSelected(null), detailDialogRef);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 220);
@@ -40,6 +44,7 @@ export default function ParticipantsTab({ event, onTotalCountChange }) {
         });
         if (cancelled) return;
         setParticipants(Array.isArray(res.participants) ? res.participants : []);
+        setTotalMatches(Number(res.totalMatches ?? (res.participants?.length || 0)));
         const total = Number(res.totalEventParticipants ?? 0);
         setTotalEventCount(total);
         if (onTotalCountChange) onTotalCountChange(total);
@@ -81,10 +86,21 @@ export default function ParticipantsTab({ event, onTotalCountChange }) {
       link.href = url;
       link.download = `${sanitizeSlug(event.slug, "event")}-participants.csv`;
       link.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast(`Exported ${participants.length} participant record${participants.length === 1 ? "" : "s"} to CSV.`);
     } catch (err) {
-      showToast(err?.response?.data?.message || "Could not export participants to CSV.", "danger");
+      let msg = "Could not export participants to CSV.";
+      try {
+        if (err?.response?.data instanceof Blob) {
+          const parsed = JSON.parse(await err.response.data.text());
+          if (parsed?.message) msg = parsed.message;
+        } else if (err?.response?.data?.message) {
+          msg = err.response.data.message;
+        }
+      } catch {
+        // fallback message
+      }
+      showToast(msg, "danger");
     } finally {
       setExporting(false);
     }
@@ -107,7 +123,7 @@ export default function ParticipantsTab({ event, onTotalCountChange }) {
           <p className="field-hint">
             {loading
               ? "Loading attendee records..."
-              : `Showing ${participants.length} matching record${participants.length === 1 ? "" : "s"}. Select any attendee to inspect all submitted answers.`}
+              : `Showing ${participants.length}${totalMatches > participants.length ? ` of ${totalMatches}` : ""} matching record${participants.length === 1 ? "" : "s"}. Select any attendee to inspect all submitted answers.`}
           </p>
         </div>
 
@@ -228,7 +244,19 @@ export default function ParticipantsTab({ event, onTotalCountChange }) {
               </thead>
               <tbody>
                 {participants.map((reg) => (
-                  <tr key={reg.id} onClick={() => setSelected(reg)}>
+                  <tr
+                    key={reg.id}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`Inspect registration ${reg.registrationId} for ${reg.participantName}`}
+                    onClick={() => setSelected(reg)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelected(reg);
+                      }
+                    }}
+                  >
                     <td className="mono">{reg.registrationId}</td>
                     <td>
                       <strong>{reg.participantName}</strong>
@@ -283,6 +311,8 @@ export default function ParticipantsTab({ event, onTotalCountChange }) {
           onClick={() => setSelected(null)}
         >
           <div
+            ref={detailDialogRef}
+            tabIndex={-1}
             className="preview-modal-backdrop__inner anim-scale"
             style={{ maxWidth: 580 }}
             onClick={(e) => e.stopPropagation()}

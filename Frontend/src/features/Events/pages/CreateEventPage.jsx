@@ -10,6 +10,15 @@ import GalleryMediaUploader from "../components/GalleryMediaUploader";
 import { createEventRequest } from "../event.api";
 import "../style/events.scss";
 
+const PHONE_RE = /^[+\d\s()-]{7,20}$/;
+
+function toLocalDateTimeInput(dateObj = new Date()) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(
+    dateObj.getHours()
+  )}:${pad(dateObj.getMinutes())}`;
+}
+
 export default function CreateEventPage() {
   const { organization } = useAuth();
   const { showToast } = usePlatform();
@@ -37,18 +46,30 @@ export default function CreateEventPage() {
     logoUrl: "",
     galleryImages: [],
     promoVideoUrl: "",
-    maxCapacity: 200,
-    registrationStartDate: new Date().toISOString().slice(0, 16),
-    registrationEndDate: "2027-04-17T23:59",
+    maxCapacity: "200",
+    registrationStartDate: toLocalDateTimeInput(),
+    registrationEndDate: "2027-04-18T23:59",
   }));
 
   const [tickets, setTickets] = useState([
-    { id: "tkt_init_1", name: "General Admission", description: "Standard entry pass", quantity: 140 },
-    { id: "tkt_init_2", name: "Student Pass", description: "College ID pass", quantity: 60 },
+    { id: "tkt_init_1", name: "General Admission", description: "Standard entry pass", quantity: "140" },
+    { id: "tkt_init_2", name: "Student Pass", description: "College ID pass", quantity: "60" },
   ]);
 
   const setField = (key, val) => {
-    setForm((p) => ({ ...p, [key]: val }));
+    setForm((p) => {
+      const next = { ...p, [key]: val };
+      if (key === "date" && val && p.registrationEndDate === `${p.date}T23:59`) {
+        next.registrationEndDate = `${val}T23:59`;
+      }
+      if (key === "mode" && val === "online") {
+        next.venue = "";
+      }
+      if (key === "mode" && val === "offline") {
+        next.meetingLink = "";
+      }
+      return next;
+    });
     setErrors((p) => ({ ...p, [key]: "" }));
     setSubmitError("");
   };
@@ -66,6 +87,10 @@ export default function CreateEventPage() {
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail.trim())) {
       next.contactEmail = "Please provide a valid contact email address.";
+    }
+    const cleanPhone = form.contactPhone.trim();
+    if (cleanPhone && (!PHONE_RE.test(cleanPhone) || cleanPhone.replace(/\D/g, "").length < 6)) {
+      next.contactPhone = "Please enter a valid contact phone number.";
     }
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -95,27 +120,55 @@ export default function CreateEventPage() {
       return;
     }
 
-    if (form.maxCapacity < 1) {
-      setSubmitError("Maximum capacity must be at least 1 seat.");
+    const cap = Number(form.maxCapacity);
+    if (!Number.isInteger(cap) || cap < 1 || cap > 50000) {
+      setSubmitError("Maximum capacity must be a whole number between 1 and 50,000 seats.");
       return;
     }
-    if (form.registrationStartDate && form.registrationEndDate && form.registrationEndDate < form.registrationStartDate) {
+    if (
+      form.registrationStartDate &&
+      form.registrationEndDate &&
+      new Date(form.registrationEndDate) <= new Date(form.registrationStartDate)
+    ) {
       setSubmitError("Registration close date must be after the opening date.");
       return;
     }
-    if (tickets.some((t) => t.name.trim().length < 2 || Number(t.quantity) < 1)) {
-      setSubmitError("Every ticket category needs a valid name (2+ chars) and at least 1 seat.");
+    if (tickets.length === 0 || tickets.length > 10) {
+      setSubmitError("Include between 1 and 10 complimentary ticket categories.");
       return;
+    }
+    const seenNames = new Set();
+    for (const t of tickets) {
+      const cleanName = t.name.trim();
+      const qty = Number(t.quantity);
+      if (cleanName.length < 2 || !Number.isInteger(qty) || qty < 1 || qty > 50000) {
+        setSubmitError("Every ticket category needs a valid name (2+ chars) and between 1 and 50,000 seats.");
+        return;
+      }
+      if (seenNames.has(cleanName.toLowerCase())) {
+        setSubmitError(`Duplicate ticket category name "${cleanName}".`);
+        return;
+      }
+      seenNames.add(cleanName.toLowerCase());
     }
 
     setSubmitting(true);
     try {
       const payload = {
         ...form,
+        venue: form.mode === "online" ? "" : form.venue.trim(),
+        meetingLink: form.mode === "offline" ? "" : form.meetingLink.trim(),
+        maxCapacity: cap,
+        registrationStartDate: form.registrationStartDate
+          ? new Date(form.registrationStartDate).toISOString()
+          : "",
+        registrationEndDate: form.registrationEndDate
+          ? new Date(form.registrationEndDate).toISOString()
+          : "",
         ticketCategories: tickets.map((t) => ({
           name: t.name.trim(),
           description: t.description?.trim() || "",
-          quantity: Number(t.quantity) || 1,
+          quantity: Number(t.quantity),
         })),
       };
       const res = await createEventRequest(payload);
@@ -316,10 +369,11 @@ export default function CreateEventPage() {
                 <label htmlFor="ev-phone">Contact Phone</label>
                 <input
                   id="ev-phone"
-                  className="input"
+                  className={`input ${errors.contactPhone ? "is-invalid" : ""}`}
                   value={form.contactPhone}
                   onChange={(e) => setField("contactPhone", e.target.value)}
                 />
+                {errors.contactPhone && <span className="field-error">{errors.contactPhone}</span>}
               </div>
             </div>
           )}
@@ -347,9 +401,10 @@ export default function CreateEventPage() {
                     id="ev-cap"
                     type="number"
                     min={1}
+                    max={50000}
                     className="input"
                     value={form.maxCapacity}
-                    onChange={(e) => setField("maxCapacity", Number(e.target.value))}
+                    onChange={(e) => setField("maxCapacity", e.target.value)}
                   />
                 </div>
                 <div className="field-group">
@@ -369,10 +424,11 @@ export default function CreateEventPage() {
                 <button
                   type="button"
                   className="btn btn--secondary btn--sm"
+                  disabled={tickets.length >= 10}
                   onClick={() =>
                     setTickets((p) => [
                       ...p,
-                      { id: `tkt_${Date.now()}`, name: "VIP Pass", description: "Priority access", quantity: 30 },
+                      { id: `tkt_${Date.now()}_${p.length}`, name: `VIP Pass ${p.length + 1}`, description: "Priority access", quantity: "30" },
                     ])
                   }
                 >
@@ -385,6 +441,8 @@ export default function CreateEventPage() {
                   <input
                     className="input"
                     value={t.name}
+                    maxLength={80}
+                    aria-label={`Ticket category ${idx + 1} name`}
                     placeholder="Category name"
                     onChange={(e) =>
                       setTickets((p) => p.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)))
@@ -394,10 +452,12 @@ export default function CreateEventPage() {
                     className="input"
                     type="number"
                     min={1}
+                    max={50000}
+                    aria-label={`Ticket category ${idx + 1} seat limit`}
                     value={t.quantity}
                     placeholder="Seats"
                     onChange={(e) =>
-                      setTickets((p) => p.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)))
+                      setTickets((p) => p.map((x, i) => (i === idx ? { ...x, quantity: e.target.value } : x)))
                     }
                   />
                   <button

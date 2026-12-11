@@ -80,6 +80,15 @@ export function splitVenueDisplay(venueStr, mode = "offline") {
     return { primary: "Online Live Stream", secondary: "Access link sent upon registration" };
   }
   const clean = String(venueStr || "").trim();
+  if (mode === "hybrid") {
+    if (!clean) return { primary: "Hybrid Event Venue & Stream", secondary: "In-person venue & online stream" };
+    const idx = clean.indexOf(",");
+    if (idx === -1) return { primary: clean, secondary: "Hybrid (In-person & Online)" };
+    return {
+      primary: clean.slice(0, idx).trim(),
+      secondary: `${clean.slice(idx + 1).trim()} • Plus Online Stream`,
+    };
+  }
   if (!clean) return { primary: "Venue To Be Announced", secondary: "Location details updated soon" };
   const idx = clean.indexOf(",");
   if (idx === -1) return { primary: clean, secondary: "In-person venue" };

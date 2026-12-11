@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
+import CountUpNumber from "../../../components/CountUpNumber";
 import {
   CalendarIcon,
   CopyIcon,
@@ -10,7 +11,7 @@ import {
 } from "../../../components/Icons";
 import OrgShell from "../../../components/OrgShell";
 import { usePlatform } from "../../../context/platformContext";
-import { useCountUp, useScrollReveal } from "../../../hooks/useMotion";
+import { useScrollReveal } from "../../../hooks/useMotion";
 import { formatEventDate, formatTimeRange } from "../../../utils/format";
 import { safeMediaSrc } from "../../../utils/security";
 import { resetPointerSpotlight, trackPointerSpotlight } from "../../../utils/spotlight";
@@ -61,22 +62,19 @@ export default function DashboardPage() {
     setRefreshKey((k) => k + 1);
   };
 
-  const animEvents = useCountUp(summary.stats.totalEvents);
-  const animActive = useCountUp(summary.stats.activeEvents);
-  const animRegs = useCountUp(summary.stats.totalRegistrations);
-
   const filteredEvents = useMemo(() => {
     const todayStr = new Date().toISOString().slice(0, 10);
+    const checkUpcoming = (e) =>
+      e.isUpcoming ??
+      (e.date >= todayStr &&
+        e.status !== "closed" &&
+        e.status !== "cancelled" &&
+        e.status !== "takedown");
     if (filterTab === "upcoming") {
-      return summary.events.filter(
-        (e) => e.isUpcoming ?? (e.date >= todayStr && e.status !== "closed" && e.status !== "cancelled")
-      );
+      return summary.events.filter(checkUpcoming);
     }
     if (filterTab === "past") {
-      return summary.events.filter(
-        (e) =>
-          !(e.isUpcoming ?? (e.date >= todayStr && e.status !== "closed" && e.status !== "cancelled"))
-      );
+      return summary.events.filter((e) => !checkUpcoming(e));
     }
     return summary.events;
   }, [summary.events, filterTab]);
@@ -89,7 +87,7 @@ export default function DashboardPage() {
       await navigator.clipboard.writeText(url);
       showToast("Event registration link copied to clipboard.");
     } catch {
-      showToast("Ready to share event registration link.");
+      showToast("Could not copy automatically. Open Public Page to copy from browser.", "warning");
     }
   };
 
@@ -127,7 +125,9 @@ export default function DashboardPage() {
             >
               <div>
                 <p className="kpi-card__label">Total Events Created</p>
-                <p className="kpi-card__value">{animEvents}</p>
+                <p className="kpi-card__value">
+                  <CountUpNumber value={summary.stats.totalEvents} />
+                </p>
                 <p className="kpi-card__sub">Across draft, live, and archived events</p>
               </div>
               <div className="kpi-card__icon kpi-card__icon--neutral">
@@ -143,7 +143,9 @@ export default function DashboardPage() {
             >
               <div>
                 <p className="kpi-card__label">Total Active Events</p>
-                <p className="kpi-card__value">{animActive}</p>
+                <p className="kpi-card__value">
+                  <CountUpNumber value={summary.stats.activeEvents} />
+                </p>
                 <p className="kpi-card__sub">Published and accepting registrations</p>
               </div>
               <div className="kpi-card__icon kpi-card__icon--teal">
@@ -159,7 +161,9 @@ export default function DashboardPage() {
             >
               <div>
                 <p className="kpi-card__label">Total Registrations</p>
-                <p className="kpi-card__value">{animRegs}</p>
+                <p className="kpi-card__value">
+                  <CountUpNumber value={summary.stats.totalRegistrations} />
+                </p>
                 <p className="kpi-card__sub">Confirmed attendees across all tiers</p>
               </div>
               <div className="kpi-card__icon">
@@ -187,9 +191,11 @@ export default function DashboardPage() {
         <section className="anim-enter" style={{ "--stagger": "180ms" }}>
           <div className="dash-section-head">
             <h2>Your Events</h2>
-            <div className="dash-tabs" role="tablist">
+            <div className="dash-tabs" role="tablist" aria-label="Filter events">
               <button
                 type="button"
+                role="tab"
+                aria-selected={filterTab === "upcoming"}
                 className={filterTab === "upcoming" ? "is-active" : ""}
                 onClick={() => setFilterTab("upcoming")}
               >
@@ -197,6 +203,8 @@ export default function DashboardPage() {
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={filterTab === "past"}
                 className={filterTab === "past" ? "is-active" : ""}
                 onClick={() => setFilterTab("past")}
               >
@@ -204,6 +212,8 @@ export default function DashboardPage() {
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={filterTab === "all"}
                 className={filterTab === "all" ? "is-active" : ""}
                 onClick={() => setFilterTab("all")}
               >
@@ -276,7 +286,13 @@ export default function DashboardPage() {
                               {formatEventDate(ev.date, { short: true })} &bull;{" "}
                               {formatTimeRange(ev.startTime, ev.endTime)}
                             </span>
-                            <span>{ev.mode === "online" ? "Online Stream" : ev.venue || "Venue TBA"}</span>
+                            <span>
+                              {ev.mode === "online"
+                                ? "Online Stream"
+                                : ev.mode === "hybrid"
+                                  ? `${ev.venue || "Venue TBA"} (Hybrid)`
+                                  : ev.venue || "Venue TBA"}
+                            </span>
                             <span className="badge badge--neutral">{ev.category}</span>
                           </div>
                         </div>
@@ -294,7 +310,7 @@ export default function DashboardPage() {
                           <span>{pct}% filled</span>
                         </div>
                         <div className="progress-track">
-                          <span style={{ width: `${pct}%` }} />
+                          <span style={{ transform: `scaleX(${pct / 100})` }} />
                         </div>
                       </div>
 

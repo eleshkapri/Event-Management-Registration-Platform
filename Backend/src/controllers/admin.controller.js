@@ -11,7 +11,7 @@ const {
 } = require("../validators/admin.validator");
 const { loginSchema } = require("../validators/auth.validator");
 
-const DUMMY_HASH = "$2b$10$CwTycUXWue0Thq9StjUM0uJ8uW7M0nH2R1K8yG2lM4f2qM7pG7l2W";
+const DUMMY_HASH = "$2b$12$4TmrvAeZ6MhL0cu/rz8hQ.zR0bifL0luX7DBw6HYJt.uAQ6Htp5SC";
 
 async function adminLoginController(req, res) {
   try {
@@ -221,7 +221,7 @@ async function moderateEventStatusController(req, res) {
       });
     }
 
-    const event = await Event.findById(targetId).populate("organizationId", "name email isActive");
+    const event = await Event.findById(targetId);
     if (!event) {
       return res.status(404).json({ message: "Event not found." });
     }

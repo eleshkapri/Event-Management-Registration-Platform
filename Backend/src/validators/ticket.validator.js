@@ -55,13 +55,26 @@ const updateTicketsSchema = z
   })
   .superRefine((data, ctx) => {
     const seen = new Set();
+    const seenIds = new Set();
     for (let i = 0; i < data.ticketCategories.length; i += 1) {
-      const key = data.ticketCategories[i].name.toLowerCase();
+      const row = data.ticketCategories[i];
+      if (row.id) {
+        if (seenIds.has(row.id)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["ticketCategories", i, "id"],
+            message: "Duplicate ticket category identifier submitted.",
+          });
+          return;
+        }
+        seenIds.add(row.id);
+      }
+      const key = row.name.toLowerCase();
       if (seen.has(key)) {
         ctx.addIssue({
           code: "custom",
           path: ["ticketCategories", i, "name"],
-          message: `Duplicate ticket category name "${data.ticketCategories[i].name}".`,
+          message: `Duplicate ticket category name "${row.name}".`,
         });
         return;
       }

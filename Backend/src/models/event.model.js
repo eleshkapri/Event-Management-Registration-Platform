@@ -88,13 +88,13 @@ const eventSchema = new mongoose.Schema(
       type: String,
       default: "/images/hero-auditorium.jpg",
       trim: true,
-      maxlength: 500,
+      maxlength: 1024,
     },
     logoUrl: {
       type: String,
       default: "",
       trim: true,
-      maxlength: 500,
+      maxlength: 1024,
     },
     galleryImages: {
       type: [String],
@@ -155,6 +155,7 @@ const eventSchema = new mongoose.Schema(
 
 eventSchema.index({ organizationId: 1, date: 1 });
 eventSchema.index({ organizationId: 1, status: 1 });
+eventSchema.index({ createdAt: -1 });
 
 const Event = mongoose.model("events", eventSchema);
 

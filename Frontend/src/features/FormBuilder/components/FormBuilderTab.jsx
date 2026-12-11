@@ -21,10 +21,15 @@ const QUICK_PRESETS = [
   { label: "Session Topics", type: "checkbox", required: false, options: ["Backend Architecture", "Frontend Performance", "Database Indexing"] },
 ];
 
-export default function FormBuilderTab({ event, onEventUpdated }) {
+export default function FormBuilderTab({ event, onEventUpdated, onDirtyChange }) {
   const { showToast } = usePlatform();
   const [draftFields, setDraftFields] = useState(() =>
-    Array.isArray(event?.formFields) ? event.formFields : []
+    Array.isArray(event?.formFields)
+      ? event.formFields.map((f) => ({
+          ...f,
+          optionsText: Array.isArray(f.options) ? f.options.join(", ") : "",
+        }))
+      : []
   );
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -32,21 +37,28 @@ export default function FormBuilderTab({ event, onEventUpdated }) {
   const [previewValues, setPreviewValues] = useState({});
   const [previewErrors, setPreviewErrors] = useState({});
 
-  const commitDraft = (nextFields) => {
+  const commitDraft = (nextFields, dirty = true) => {
     setDraftFields(nextFields);
-    setHasUnsavedChanges(true);
+    setHasUnsavedChanges(dirty);
+    onDirtyChange?.(dirty);
     setSaveError("");
   };
 
   const addField = (preset = null) => {
+    if (draftFields.length >= 30) {
+      setSaveError("A registration form can contain at most 30 fields.");
+      return;
+    }
     const needsOptions = preset && ["dropdown", "radio", "checkbox"].includes(preset.type);
+    const defaultOpts = preset?.options || (needsOptions ? ["Option 1", "Option 2"] : []);
     const created = {
       id: `fld_${Date.now()}_${Math.floor(Math.random() * 999)}`,
       label: preset?.label || `Custom Field ${draftFields.length + 1}`,
       type: preset?.type || "short_text",
       required: preset?.required ?? false,
       placeholder: preset?.placeholder || "",
-      options: preset?.options || (needsOptions ? ["Option 1", "Option 2"] : []),
+      options: defaultOpts,
+      optionsText: defaultOpts.join(", "),
       ...(preset?.min !== undefined ? { min: preset.min } : {}),
       ...(preset?.max !== undefined ? { max: preset.max } : {}),
     };
@@ -60,6 +72,7 @@ export default function FormBuilderTab({ event, onEventUpdated }) {
         const next = { ...f, ...patch };
         if (["dropdown", "radio", "checkbox"].includes(next.type) && (!next.options || !next.options.length)) {
           next.options = ["Option 1", "Option 2"];
+          next.optionsText = "Option 1, Option 2";
         }
         return next;
       })
@@ -81,36 +94,87 @@ export default function FormBuilderTab({ event, onEventUpdated }) {
       setSaveError("Include at least one field in the registration form.");
       return;
     }
-
-    const normalized = draftFields.map((f) => {
-      const cleanOpts = (f.options || []).map((o) => String(o).trim()).filter(Boolean);
-      const out = {
-        ...f,
-        label: String(f.label || "").trim(),
-        options: ["dropdown", "radio", "checkbox"].includes(f.type) ? cleanOpts : [],
-      };
-      return out;
-    });
-
-    const missingLabel = normalized.find((f) => !f.label);
-    if (missingLabel) {
-      setSaveError("Every field must have a non-empty label.");
+    if (draftFields.length > 30) {
+      setSaveError("A registration form can contain at most 30 fields.");
       return;
     }
 
-    const emptyChoice = normalized.find(
-      (f) => ["dropdown", "radio", "checkbox"].includes(f.type) && f.options.length === 0
-    );
-    if (emptyChoice) {
-      setSaveError(`"${emptyChoice.label}" requires at least one custom option.`);
+    const normalized = draftFields.map((f) => {
+      const sourceOpts =
+        typeof f.optionsText === "string"
+          ? f.optionsText.split(",").map((o) => o.trim()).filter(Boolean)
+          : (f.options || []).map((o) => String(o).trim()).filter(Boolean);
+      const out = {
+        id: f.id,
+        label: String(f.label || "").trim(),
+        type: f.type,
+        required: Boolean(f.required),
+        placeholder: String(f.placeholder || "").trim(),
+        options: ["dropdown", "radio", "checkbox"].includes(f.type) ? sourceOpts : [],
+      };
+      if (f.type === "number") {
+        if (f.min !== undefined && String(f.min).trim() !== "") out.min = Number(f.min);
+        if (f.max !== undefined && String(f.max).trim() !== "") out.max = Number(f.max);
+      }
+      if (f.type === "short_text" || f.type === "long_text") {
+        if (f.minLength !== undefined && String(f.minLength).trim() !== "") {
+          out.minLength = Number(f.minLength);
+        }
+        if (f.maxLength !== undefined && String(f.maxLength).trim() !== "") {
+          out.maxLength = Number(f.maxLength);
+        }
+      }
+      return out;
+    });
+
+    const seenLabels = new Set();
+    for (const f of normalized) {
+      if (!f.label) {
+        setSaveError("Every field must have a non-empty label.");
+        return;
+      }
+      const key = f.label.toLowerCase();
+      if (seenLabels.has(key)) {
+        setSaveError(`Duplicate field label "${f.label}". Each field label must be unique.`);
+        return;
+      }
+      seenLabels.add(key);
+
+      if (["dropdown", "radio", "checkbox"].includes(f.type) && f.options.length === 0) {
+        setSaveError(`"${f.label}" requires at least one custom option.`);
+        return;
+      }
+      if (f.min !== undefined && f.max !== undefined && f.min > f.max) {
+        setSaveError(`"${f.label}" maximum value must be at least ${f.min}.`);
+        return;
+      }
+      if (f.minLength !== undefined && f.minLength < 0) {
+        setSaveError(`"${f.label}" minimum length cannot be negative.`);
+        return;
+      }
+      if (f.maxLength !== undefined && f.maxLength < 1) {
+        setSaveError(`"${f.label}" maximum length must be at least 1.`);
+        return;
+      }
+      if (f.minLength !== undefined && f.maxLength !== undefined && f.minLength > f.maxLength) {
+        setSaveError(`"${f.label}" maximum length must be at least ${f.minLength}.`);
+        return;
+      }
+    }
+
+    if (!normalized.some((f) => f.type === "email" && f.required)) {
+      setSaveError("Include at least one required Email field so attendees can receive their confirmation pass.");
       return;
     }
 
     setSaving(true);
     try {
       const res = await saveEventFormFields(event.id, normalized);
-      setDraftFields(res.event.formFields || normalized);
-      setHasUnsavedChanges(false);
+      const saved = (res.event.formFields || normalized).map((f) => ({
+        ...f,
+        optionsText: Array.isArray(f.options) ? f.options.join(", ") : "",
+      }));
+      commitDraft(saved, false);
       onEventUpdated?.(res.event);
       showToast("Dynamic registration form saved.");
     } catch (err) {
@@ -211,8 +275,9 @@ export default function FormBuilderTab({ event, onEventUpdated }) {
 
                 <div className="field-builder-card__grid">
                   <div className="field-group">
-                    <label>Field Label</label>
+                    <label htmlFor={`fld-lbl-${fld.id}`}>Field Label</label>
                     <input
+                      id={`fld-lbl-${fld.id}`}
                       className="input"
                       value={fld.label}
                       maxLength={120}
@@ -220,8 +285,9 @@ export default function FormBuilderTab({ event, onEventUpdated }) {
                     />
                   </div>
                   <div className="field-group">
-                    <label>Field Type</label>
+                    <label htmlFor={`fld-type-${fld.id}`}>Field Type</label>
                     <select
+                      id={`fld-type-${fld.id}`}
                       className="select"
                       value={fld.type}
                       onChange={(e) => updateField(fld.id, { type: e.target.value })}
@@ -237,8 +303,9 @@ export default function FormBuilderTab({ event, onEventUpdated }) {
 
                 {!hasOptions && fld.type !== "file" && fld.type !== "date" && (
                   <div className="field-group">
-                    <label>Placeholder</label>
+                    <label htmlFor={`fld-ph-${fld.id}`}>Placeholder</label>
                     <input
+                      id={`fld-ph-${fld.id}`}
                       className="input"
                       value={fld.placeholder || ""}
                       onChange={(e) => updateField(fld.id, { placeholder: e.target.value })}
@@ -250,8 +317,9 @@ export default function FormBuilderTab({ event, onEventUpdated }) {
                 {isTextType && (
                   <div className="field-builder-card__grid">
                     <div className="field-group">
-                      <label>Minimum Length</label>
+                      <label htmlFor={`fld-minlen-${fld.id}`}>Minimum Length</label>
                       <input
+                        id={`fld-minlen-${fld.id}`}
                         type="number"
                         min={0}
                         className="input"
@@ -261,8 +329,9 @@ export default function FormBuilderTab({ event, onEventUpdated }) {
                       />
                     </div>
                     <div className="field-group">
-                      <label>Maximum Length</label>
+                      <label htmlFor={`fld-maxlen-${fld.id}`}>Maximum Length</label>
                       <input
+                        id={`fld-maxlen-${fld.id}`}
                         type="number"
                         min={1}
                         className="input"
@@ -277,8 +346,9 @@ export default function FormBuilderTab({ event, onEventUpdated }) {
                 {fld.type === "number" && (
                   <div className="field-builder-card__grid">
                     <div className="field-group">
-                      <label>Minimum Value</label>
+                      <label htmlFor={`fld-min-${fld.id}`}>Minimum Value</label>
                       <input
+                        id={`fld-min-${fld.id}`}
                         type="number"
                         className="input"
                         placeholder="Optional"
@@ -287,8 +357,9 @@ export default function FormBuilderTab({ event, onEventUpdated }) {
                       />
                     </div>
                     <div className="field-group">
-                      <label>Maximum Value</label>
+                      <label htmlFor={`fld-max-${fld.id}`}>Maximum Value</label>
                       <input
+                        id={`fld-max-${fld.id}`}
                         type="number"
                         className="input"
                         placeholder="Optional"
@@ -301,13 +372,15 @@ export default function FormBuilderTab({ event, onEventUpdated }) {
 
                 {hasOptions && (
                   <div className="field-group">
-                    <label>Custom Options (comma-separated)</label>
+                    <label htmlFor={`fld-opts-${fld.id}`}>Custom Options (comma-separated)</label>
                     <input
+                      id={`fld-opts-${fld.id}`}
                       className="input"
-                      value={(fld.options || []).join(", ")}
+                      value={fld.optionsText ?? (fld.options || []).join(", ")}
                       onChange={(e) =>
                         updateField(fld.id, {
-                          options: e.target.value.split(",").map((s) => s.trimStart()),
+                          optionsText: e.target.value,
+                          options: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
                         })
                       }
                       placeholder="Option A, Option B, Option C"

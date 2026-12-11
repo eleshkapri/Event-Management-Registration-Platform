@@ -51,7 +51,11 @@ async function getDashboardSummaryController(req, res) {
     const serializedEvents = events.map((ev) => {
       const tiers = categoriesByEvent.get(String(ev._id)) || [];
       const claimedSeats = tiers.reduce((sum, t) => sum + (Number(t.registeredCount) || 0), 0);
-      const isUpcoming = ev.date >= todayStr && ev.status !== "closed" && ev.status !== "cancelled";
+      const isUpcoming =
+        ev.date >= todayStr &&
+        ev.status !== "closed" &&
+        ev.status !== "cancelled" &&
+        ev.status !== "takedown";
       return {
         id: String(ev._id),
         slug: ev.slug,

@@ -1,5 +1,4 @@
 const BRAND_NAME = "EventCraft";
-const CURRENT_YEAR = new Date().getFullYear();
 
 function escapeHtml(value) {
   if (value === null || value === undefined) return "";
@@ -364,7 +363,7 @@ function buildConfirmationEmailContent({
                   ${escapeHtml(safeSupportEmail)}
                 </a>
                 <p style="margin:8px 0 0; font-size:11px; color:#8A8278;">
-                  &copy; ${CURRENT_YEAR} ${BRAND_NAME}. Sent securely via Gmail OAuth2 transport.
+                  &copy; ${new Date().getUTCFullYear()} ${BRAND_NAME}. Sent securely by EventCraft ticketing service.
                 </p>
               </td>
             </tr>

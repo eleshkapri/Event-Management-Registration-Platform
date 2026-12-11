@@ -1,4 +1,36 @@
-import { lazy, Suspense } from "react";
+import { Component, lazy, Suspense } from "react";
+
+class RouteErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ minHeight: "65vh", display: "grid", placeItems: "center", padding: "1.5rem" }}>
+          <div className="card empty-state" style={{ maxWidth: 440, width: "100%", padding: "2rem" }}>
+            <h2>Could not load this view</h2>
+            <p>A network or asset loading interruption occurred while opening this page.</p>
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              onClick={() => window.location.reload()}
+            >
+              Reload Page
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function PageFallback() {
   return (
@@ -17,6 +49,16 @@ function PageFallback() {
   );
 }
 
+function LazyRoute({ Component: LazyComp }) {
+  return (
+    <RouteErrorBoundary>
+      <Suspense fallback={<PageFallback />}>
+        <LazyComp />
+      </Suspense>
+    </RouteErrorBoundary>
+  );
+}
+
 const Login = lazy(() => import("../features/Auth/pages/Login"));
 const Register = lazy(() => import("../features/Auth/pages/Register"));
 const DashboardPage = lazy(() => import("../features/Dashboard/pages/DashboardPage"));
@@ -28,73 +70,37 @@ const AdminLoginPage = lazy(() => import("../features/Admin/pages/AdminLoginPage
 const AdminDashboardPage = lazy(() => import("../features/Admin/pages/AdminDashboardPage"));
 
 export function LoginRoute() {
-  return (
-    <Suspense fallback={<PageFallback />}>
-      <Login />
-    </Suspense>
-  );
+  return <LazyRoute Component={Login} />;
 }
 
 export function RegisterRoute() {
-  return (
-    <Suspense fallback={<PageFallback />}>
-      <Register />
-    </Suspense>
-  );
+  return <LazyRoute Component={Register} />;
 }
 
 export function DashboardRoute() {
-  return (
-    <Suspense fallback={<PageFallback />}>
-      <DashboardPage />
-    </Suspense>
-  );
+  return <LazyRoute Component={DashboardPage} />;
 }
 
 export function CreateEventRoute() {
-  return (
-    <Suspense fallback={<PageFallback />}>
-      <CreateEventPage />
-    </Suspense>
-  );
+  return <LazyRoute Component={CreateEventPage} />;
 }
 
 export function EventManageRoute() {
-  return (
-    <Suspense fallback={<PageFallback />}>
-      <EventManagePage />
-    </Suspense>
-  );
+  return <LazyRoute Component={EventManagePage} />;
 }
 
 export function PublicEventRoute() {
-  return (
-    <Suspense fallback={<PageFallback />}>
-      <PublicEventPage />
-    </Suspense>
-  );
+  return <LazyRoute Component={PublicEventPage} />;
 }
 
 export function TicketPassRoute() {
-  return (
-    <Suspense fallback={<PageFallback />}>
-      <TicketPassPage />
-    </Suspense>
-  );
+  return <LazyRoute Component={TicketPassPage} />;
 }
 
 export function AdminLoginRoute() {
-  return (
-    <Suspense fallback={<PageFallback />}>
-      <AdminLoginPage />
-    </Suspense>
-  );
+  return <LazyRoute Component={AdminLoginPage} />;
 }
 
 export function AdminDashboardRoute() {
-  return (
-    <Suspense fallback={<PageFallback />}>
-      <AdminDashboardPage />
-    </Suspense>
-  );
+  return <LazyRoute Component={AdminDashboardPage} />;
 }

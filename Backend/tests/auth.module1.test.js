@@ -6,6 +6,7 @@ const app = require("../src/app");
 const Organization = require("../src/models/organization.model");
 const TokenBlacklist = require("../src/models/tokenBlacklist.model");
 const { deleteUploadedFile } = require("../src/middlewares/upload.middleware");
+const { hashTokenDigest } = require("../src/utils/security");
 
 let mongoServer;
 let server;
@@ -174,8 +175,10 @@ test("Module 1 Auth API & Security Verification", async (t) => {
     });
     assert.equal(outRes.status, 200);
 
-    const blacklistedEntry = await TokenBlacklist.findOne({ token: issuedToken });
-    assert.ok(blacklistedEntry);
+    const hashedEntry = await TokenBlacklist.findOne({ token: hashTokenDigest(issuedToken) });
+    assert.ok(hashedEntry);
+    const rawEntry = await TokenBlacklist.findOne({ token: issuedToken });
+    assert.equal(rawEntry, null);
 
     const reused = await fetch(`${baseUrl}/api/auth/get-me`, {
       headers: { Authorization: `Bearer ${issuedToken}` },

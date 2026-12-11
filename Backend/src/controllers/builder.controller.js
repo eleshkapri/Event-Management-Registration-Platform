@@ -58,7 +58,7 @@ async function updateLandingPageController(req, res) {
 
     event.markModified("landingPageConfig");
     await event.save();
-    await Promise.all(staleFiles.map((url) => deleteUploadedFile(url)));
+    await Promise.all(staleFiles.map((url) => deleteUploadedFile(url, req.organization._id)));
 
     const serialized = await serializeEventWithCategories(event);
     return res.status(200).json({

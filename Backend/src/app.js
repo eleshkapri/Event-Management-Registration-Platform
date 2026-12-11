@@ -7,15 +7,25 @@ const eventRouter = require("./routes/event.routes");
 const publicRouter = require("./routes/public.routes");
 const uploadRouter = require("./routes/upload.routes");
 const adminRouter = require("./routes/admin.routes");
+const { createRateLimiter } = require("./middlewares/rateLimit.middleware");
 const { sanitizeRequestPayload } = require("./middlewares/sanitize.middleware");
 const { UPLOAD_ROOT } = require("./middlewares/upload.middleware");
+const { isAllowedClientOrigin, normalizeOrigin } = require("./utils/security");
 
 const app = express();
 app.disable("x-powered-by");
 
-const RATE_WINDOW_MS = 60 * 1000;
-const RATE_MAX_REQUESTS = 120;
-const rateBuckets = new Map();
+if (process.env.NODE_ENV === "production" || process.env.TRUST_PROXY === "true" || process.env.TRUST_PROXY === "1") {
+  app.set("trust proxy", 1);
+}
+
+const apiRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 120,
+  message: "Too many requests. Please try again shortly.",
+});
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 function securityHeaders(_req, res, next) {
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -23,43 +33,42 @@ function securityHeaders(_req, res, next) {
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   res.setHeader("Cross-Origin-Resource-Policy", "same-site");
+  res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
   res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  if (process.env.NODE_ENV === "production") {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
   next();
 }
 
-function apiRateLimiter(req, res, next) {
-  const key = req.ip || "local";
-  const now = Date.now();
-  const entry = rateBuckets.get(key);
-  if (!entry || now > entry.resetAt) {
-    rateBuckets.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
-    if (rateBuckets.size > 5000) rateBuckets.clear();
-    return next();
+function enforceCookieCsrfGuard(req, res, next) {
+  if (!MUTATING_METHODS.has(req.method)) return next();
+
+  // Only validate browser origins when authenticating via cookies without an explicit Bearer header.
+  const hasCookieToken = Boolean(req.cookies?.token && typeof req.cookies.token === "string");
+  const hasBearerHeader = Boolean(
+    req.headers.authorization &&
+      typeof req.headers.authorization === "string" &&
+      req.headers.authorization.startsWith("Bearer ")
+  );
+  if (!hasCookieToken || hasBearerHeader) return next();
+
+  if (req.headers["sec-fetch-site"] === "cross-site") {
+    return res.status(403).json({ message: "Cross-site state-changing request rejected." });
   }
-  entry.count += 1;
-  if (entry.count > RATE_MAX_REQUESTS) {
-    return res.status(429).json({ message: "Too many requests. Please try again shortly." });
+
+  const candidateOrigin = normalizeOrigin(req.headers.origin) || normalizeOrigin(req.headers.referer);
+  if (candidateOrigin && !isAllowedClientOrigin(candidateOrigin)) {
+    return res.status(403).json({ message: "Disallowed request origin." });
   }
+
   return next();
-}
-
-const LOCAL_DEV_ORIGIN_RE =
-  /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
-
-function isAllowedCorsOrigin(origin) {
-  const configured = String(process.env.CLIENT_URL || "http://localhost:5173").trim();
-  if (!origin) return true;
-  if (origin === configured) return true;
-  if (process.env.NODE_ENV !== "production" && LOCAL_DEV_ORIGIN_RE.test(origin)) {
-    return true;
-  }
-  return false;
 }
 
 app.use(securityHeaders);
 app.use(
   cors({
-    origin: (origin, callback) => callback(null, isAllowedCorsOrigin(origin)),
+    origin: (origin, callback) => callback(null, isAllowedClientOrigin(origin)),
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
@@ -68,6 +77,7 @@ app.use(
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 app.use(cookieParser());
+app.use(enforceCookieCsrfGuard);
 app.use(sanitizeRequestPayload);
 
 app.use(

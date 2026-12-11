@@ -1,9 +1,10 @@
-import { Link, Navigate, useLocation } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../hooks/useAuth";
 
 export default function Protected({ children, requireAdmin = false }) {
   const { organization, initializing, handleLogout } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
   if (initializing) {
     return (
@@ -25,6 +26,10 @@ export default function Protected({ children, requireAdmin = false }) {
         replace
       />
     );
+  }
+
+  if (!requireAdmin && organization.role === "admin") {
+    return <Navigate to="/admin" replace />;
   }
 
   if (requireAdmin && organization.role !== "admin") {
@@ -61,9 +66,10 @@ export default function Protected({ children, requireAdmin = false }) {
               className="btn btn--primary"
               onClick={async () => {
                 await handleLogout();
+                navigate("/admin/login", { replace: true });
               }}
             >
-              Sign out & Switch to Admin
+              Sign out &amp; Switch to Admin
             </button>
           </div>
         </div>

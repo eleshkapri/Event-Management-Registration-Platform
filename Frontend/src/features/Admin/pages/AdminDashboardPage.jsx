@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   BuildingIcon,
@@ -13,6 +13,7 @@ import {
 import ThemeToggle from "../../../components/ThemeToggle";
 import Toast from "../../../components/Toast";
 import { usePlatform } from "../../../context/platformContext";
+import { useModalAccessibility } from "../../../hooks/useMotion";
 import { formatEventDate, getPersonInitials } from "../../../utils/format";
 import { useAuth } from "../../Auth/hooks/useAuth";
 import {
@@ -56,6 +57,8 @@ export default function AdminDashboardPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [busyKey, setBusyKey] = useState("");
   const [pendingConfirm, setPendingConfirm] = useState(null);
+  const confirmDialogRef = useRef(null);
+  useModalAccessibility(Boolean(pendingConfirm), () => !busyKey && setPendingConfirm(null), confirmDialogRef);
 
   const applyOverviewData = useCallback((data) => {
     setStats(data.stats);
@@ -113,7 +116,7 @@ export default function AdminDashboardPage() {
       setPendingConfirm(null);
       await refreshOverview();
     } catch (err) {
-      showToast(err?.response?.data?.message || "Could not update organization status.", "error");
+      showToast(err?.response?.data?.message || "Could not update organization status.", "danger");
     } finally {
       setBusyKey("");
     }
@@ -127,7 +130,7 @@ export default function AdminDashboardPage() {
       setPendingConfirm(null);
       await refreshOverview();
     } catch (err) {
-      showToast(err?.response?.data?.message || "Could not update event moderation status.", "error");
+      showToast(err?.response?.data?.message || "Could not update event moderation status.", "danger");
     } finally {
       setBusyKey("");
     }
@@ -681,8 +684,14 @@ export default function AdminDashboardPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="admin-confirm-title"
+          onClick={() => !busyKey && setPendingConfirm(null)}
         >
-          <div className="admin-modal anim-scale">
+          <div
+            ref={confirmDialogRef}
+            tabIndex={-1}
+            className="admin-modal anim-scale"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 id="admin-confirm-title">{pendingConfirm.title}</h3>
             <p>{pendingConfirm.body}</p>
             <div className="admin-modal__actions">

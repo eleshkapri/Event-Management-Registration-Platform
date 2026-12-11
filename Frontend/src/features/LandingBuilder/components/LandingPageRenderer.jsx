@@ -18,7 +18,7 @@ import {
   getPersonInitials,
   splitVenueDisplay,
 } from "../../../utils/format";
-import { safeEmailHref, safeMediaSrc } from "../../../utils/security";
+import { safeEmailHref, safeMediaSrc, sanitizeHttpUrl } from "../../../utils/security";
 import { resetPointerSpotlight, trackPointerSpotlight } from "../../../utils/spotlight";
 import "../style/landingRenderer.scss";
 
@@ -55,9 +55,14 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
   const heroTemplateClass =
     config.templateId === "summit-split" ? "lp-hero--split" : "lp-hero--editorial";
 
-  const scrollToSection = (id) => {
-    const target = document.getElementById(id);
-    if (target) target.scrollIntoView({ behavior: "smooth" });
+  const scrollToSection = (sectionTypeOrId) => {
+    const direct = document.getElementById(sectionTypeOrId);
+    if (direct) {
+      direct.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    const secEl = document.querySelector(`[data-section-type="${sectionTypeOrId}"]`);
+    if (secEl) secEl.scrollIntoView({ behavior: "smooth" });
   };
 
   const handleRegisterCta = () => {
@@ -68,6 +73,8 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
     scrollToSection("public-registration-section");
   };
 
+  const safeLogoUrl = safeMediaSrc(event?.logoUrl, "");
+  const safePromoVideoUrl = sanitizeHttpUrl(event?.promoVideoUrl || "");
   const heroHeadline = String(config.heroHeadline || event?.name || "");
   const heroWords = useMemo(
     () => heroHeadline.trim().split(/\s+/).filter(Boolean),
@@ -95,9 +102,9 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
       <header className={`lp-hero ${heroTemplateClass}`}>
         <div className="lp-hero__copy">
           <div className="lp-hero__eyebrow anim-enter" style={{ "--stagger": "0ms" }}>
-            {event?.logoUrl ? (
+            {safeLogoUrl ? (
               <img
-                src={safeMediaSrc(event.logoUrl, "")}
+                src={safeLogoUrl}
                 alt={organizerName || event?.name || "Event emblem"}
                 className="lp-hero__emblem"
                 decoding="async"
@@ -171,10 +178,22 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
               <button
                 type="button"
                 className="lp-secondary-btn"
-                onClick={() => scrollToSection("lp-sec-schedule")}
+                onClick={() => scrollToSection("schedule")}
               >
                 View Schedule
               </button>
+            )}
+
+            {safePromoVideoUrl && !previewMode && (
+              <a
+                href={safePromoVideoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="lp-secondary-btn"
+              >
+                <VideoIcon />
+                <span>Watch Teaser</span>
+              </a>
             )}
           </div>
         </div>
@@ -205,7 +224,8 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
         {enabledSections.map((sec) => (
           <section
             key={sec.id}
-            id={`lp-sec-${sec.type}`}
+            id={previewMode ? undefined : `lp-sec-${sec.id}`}
+            data-section-type={sec.type}
             className="lp-section"
           >
             <div className="lp-section__head">
@@ -396,7 +416,12 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
                     <MapPinIcon />
                   </div>
                   <small>Address &amp; Access</small>
-                  <strong>{sec.data?.address || event?.venue || event?.meetingLink}</strong>
+                  <strong>
+                    {sec.data?.address ||
+                      (event?.mode === "hybrid"
+                        ? [event?.venue, event?.meetingLink].filter(Boolean).join(" • ")
+                        : event?.venue || event?.meetingLink || "Access details shared on confirmation")}
+                  </strong>
                 </div>
                 <div
                   className="info-tile"
@@ -506,7 +531,11 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
         ))}
 
         {Array.isArray(event?.galleryImages) && event.galleryImages.length > 0 && (
-          <section className="lp-section" id="lp-sec-gallery">
+          <section
+            className="lp-section"
+            id={previewMode ? undefined : "lp-sec-gallery"}
+            data-section-type="gallery"
+          >
             <div className="lp-section__head">
               <h2>Event Gallery</h2>
               <span>photos</span>

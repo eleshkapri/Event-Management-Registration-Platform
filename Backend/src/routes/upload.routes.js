@@ -18,15 +18,16 @@ uploadRouter.post("/", handleMediaUpload, async (req, res) => {
       });
     }
 
-    const saved = await saveValidatedImageBatch(incoming);
+    const saved = await saveValidatedImageBatch(incoming, req.organization._id);
     return res.status(201).json({
       url: saved[0]?.publicUrl || "",
       filename: saved[0]?.filename || "",
       urls: saved.map((item) => item.publicUrl),
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      message: err.message || "Could not process uploaded media.",
+    const status = err?.statusCode && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
+    return res.status(status).json({
+      message: status < 500 ? err.message : "Could not process uploaded media.",
     });
   }
 });

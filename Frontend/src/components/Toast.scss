@@ -3,6 +3,7 @@
   right: 1.5rem;
   bottom: 1.5rem;
   z-index: 90;
+  max-width: calc(100vw - 2rem);
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
@@ -17,7 +18,18 @@
   svg {
     width: 17px;
     height: 17px;
+    flex-shrink: 0;
     color: var(--accent-brand);
+  }
+
+  &--neutral {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+
+    svg {
+      color: var(--text-secondary);
+    }
   }
 
   &--danger {

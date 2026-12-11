@@ -7,10 +7,17 @@ const {
 } = require("../controllers/admin.controller");
 const { requireAdmin } = require("../middlewares/admin.middleware");
 const { authOrganization } = require("../middlewares/auth.middleware");
+const { createRateLimiter } = require("../middlewares/rateLimit.middleware");
+
+const adminAuthRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: "Too many administrator login attempts. Please wait 15 minutes before retrying.",
+});
 
 const adminRouter = Router();
 
-adminRouter.post("/login", adminLoginController);
+adminRouter.post("/login", adminAuthRateLimiter, adminLoginController);
 
 adminRouter.use(authOrganization, requireAdmin);
 

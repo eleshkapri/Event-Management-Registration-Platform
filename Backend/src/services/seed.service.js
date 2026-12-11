@@ -347,6 +347,7 @@ async function seedNorthstarPortfolio(orgId) {
       participantName: "Aarav Kulkarni",
       participantEmail: "aarav.kulkarni@iitd.ac.in",
       participantPhone: "+91 98201 11223",
+      participantPhoneNormalized: "9820111223",
       submittedData: { "Full Name": "Aarav Kulkarni", "College / Company": "IIT Delhi" },
       createdAt: new Date("2026-12-09T14:22:00Z"),
     },
@@ -359,6 +360,7 @@ async function seedNorthstarPortfolio(orgId) {
       participantName: "Sneha Nair",
       participantEmail: "sneha.nair@dtu.ac.in",
       participantPhone: "+91 99104 55321",
+      participantPhoneNormalized: "9910455321",
       submittedData: { "Full Name": "Sneha Nair", "College / Company": "Delhi Technological University" },
       createdAt: new Date("2026-12-09T11:05:00Z"),
     },
@@ -371,6 +373,7 @@ async function seedNorthstarPortfolio(orgId) {
       participantName: "Vikramaditya Rao",
       participantEmail: "vikram.rao@fintechlabs.io",
       participantPhone: "+91 97412 88901",
+      participantPhoneNormalized: "9741288901",
       submittedData: { "Full Name": "Vikramaditya Rao", "College / Company": "FinTech Labs India" },
       createdAt: new Date("2026-12-08T17:40:00Z"),
     },
@@ -383,6 +386,7 @@ async function seedNorthstarPortfolio(orgId) {
       participantName: "Meera Joshi",
       participantEmail: "meera.joshi@nsut.ac.in",
       participantPhone: "+91 96543 77102",
+      participantPhoneNormalized: "9654377102",
       submittedData: { "Full Name": "Meera Joshi", "College / Company": "NSUT New Delhi" },
       createdAt: new Date("2026-12-07T09:15:00Z"),
     },
@@ -395,6 +399,7 @@ async function seedNorthstarPortfolio(orgId) {
       participantName: "Devansh Malhotra",
       participantEmail: "devansh.m@gmail.com",
       participantPhone: "+91 98188 33490",
+      participantPhoneNormalized: "9818833490",
       submittedData: { "Full Name": "Devansh Malhotra" },
       createdAt: new Date("2026-10-10T16:12:00Z"),
     },
@@ -402,7 +407,7 @@ async function seedNorthstarPortfolio(orgId) {
 }
 
 async function seedPlatformAdmin() {
-  if (process.env.NODE_ENV === "production") return null;
+  if (process.env.NODE_ENV === "production" || process.env.DISABLE_DEV_SEED === "true") return null;
 
   const adminEmail = String(process.env.ADMIN_EMAIL || "admin@eventcraft.in")
     .toLowerCase()
@@ -428,7 +433,7 @@ async function seedPlatformAdmin() {
 }
 
 async function seedDemoOrganization() {
-  if (process.env.NODE_ENV === "production") return;
+  if (process.env.NODE_ENV === "production" || process.env.DISABLE_DEV_SEED === "true") return;
 
   let demoOrg = await Organization.findOne({ email: "hello@northstarforum.in" });
   if (!demoOrg) {
