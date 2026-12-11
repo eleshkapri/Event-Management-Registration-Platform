@@ -383,4 +383,164 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
     assert.equal(soldOutBody.event.closedReason, "sold_out");
     assert.equal(await Event.countDocuments({ _id: soloEvent.id, claimedCount: 1 }), 1);
   });
+
+  await t.test("Blocks duplicate ticket generation on same email, normalized phone, or normalized name without consuming seats", async () => {
+    const beforeCheck = await fetch(`${baseUrl}/api/public/events/techfest-2027`);
+    const beforeSeats = (await beforeCheck.json()).event.remainingSeats;
+    const tierId = techfestPublic.ticketCategories[1].id;
+
+    // 1. Same email (different case, new name & phone) -> blocked
+    const dupEmailRes = await fetch(`${baseUrl}/api/public/events/techfest-2027/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ticketCategoryId: tierId,
+        submittedData: {
+          "Full Name": "Nikhil Varma",
+          "Email Address": "  KAVYA.MENON@example.in ",
+          "Phone Number": "+91 98111 77701",
+          "College / Company": "IIT Madras",
+          "Current Track": "Backend / Full-Stack",
+        },
+      }),
+    });
+    assert.equal(dupEmailRes.status, 409);
+    const dupEmailBody = await dupEmailRes.json();
+    assert.equal(dupEmailBody.code, "DUPLICATE_REGISTRATION");
+    assert.ok(dupEmailBody.duplicateFields.includes("email"));
+    assert.ok(dupEmailBody.fieldErrors["Email Address"]);
+    assert.match(dupEmailBody.message, /new details/i);
+
+    // 2. Same phone in unformatted 10-digit form (new name & email) -> blocked
+    const dupPhoneRes = await fetch(`${baseUrl}/api/public/events/techfest-2027/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ticketCategoryId: tierId,
+        submittedData: {
+          "Full Name": "Ananya Iyer",
+          "Email Address": "ananya.iyer@example.in",
+          "Phone Number": "9876512340",
+          "College / Company": "NIT Surathkal",
+          "Current Track": "Frontend Developer",
+        },
+      }),
+    });
+    assert.equal(dupPhoneRes.status, 409);
+    const dupPhoneBody = await dupPhoneRes.json();
+    assert.equal(dupPhoneBody.code, "DUPLICATE_REGISTRATION");
+    assert.ok(dupPhoneBody.duplicateFields.includes("phone"));
+    assert.ok(dupPhoneBody.fieldErrors["Phone Number"]);
+
+    // 3. Same attendee name with extra spaces/casing (new email & phone) -> blocked
+    const dupNameRes = await fetch(`${baseUrl}/api/public/events/techfest-2027/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ticketCategoryId: tierId,
+        submittedData: {
+          "Full Name": "  kavya   MENON ",
+          "Email Address": "kavya.other@example.in",
+          "Phone Number": "+91 98111 77702",
+          "College / Company": "BITS Pilani",
+          "Current Track": "Backend / Full-Stack",
+        },
+      }),
+    });
+    assert.equal(dupNameRes.status, 409);
+    const dupNameBody = await dupNameRes.json();
+    assert.equal(dupNameBody.code, "DUPLICATE_REGISTRATION");
+    assert.ok(dupNameBody.duplicateFields.includes("name"));
+    assert.ok(dupNameBody.fieldErrors["Full Name"]);
+
+    // 4. Legacy un-normalized "+91" phone record matched even when submitted without "+91"
+    await Registration.collection.updateOne(
+      { participantEmail: "sneha.nair@dtu.ac.in" },
+      { $unset: { participantPhoneNormalized: "" } }
+    );
+    const dupLegacyPhoneRes = await fetch(`${baseUrl}/api/public/events/techfest-2027/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ticketCategoryId: tierId,
+        submittedData: {
+          "Full Name": "Legacy Phone Guard Check",
+          "Email Address": "legacy.phone.guard@example.in",
+          "Phone Number": "9910455321",
+          "College / Company": "DTU Delhi",
+          "Current Track": "Backend / Full-Stack",
+        },
+      }),
+    });
+    assert.equal(dupLegacyPhoneRes.status, 409);
+    const dupLegacyPhoneBody = await dupLegacyPhoneRes.json();
+    assert.equal(dupLegacyPhoneBody.code, "DUPLICATE_REGISTRATION");
+    assert.ok(dupLegacyPhoneBody.duplicateFields.includes("phone"));
+    assert.ok(dupLegacyPhoneBody.fieldErrors["Phone Number"]);
+
+    // Verify zero seats were deducted across all blocked attempts
+    const afterCheck = await fetch(`${baseUrl}/api/public/events/techfest-2027`);
+    assert.equal((await afterCheck.json()).event.remainingSeats, beforeSeats);
+  });
+
+  await t.test("Simultaneous duplicate requests issue strictly 1 pass and allow same person on a different event", async () => {
+    const createRes = await fetch(`${baseUrl}/api/events`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${orgAToken}`,
+      },
+      body: JSON.stringify({
+        name: "Multi Seat Identity Guard Demo",
+        description: "Validates concurrent duplicate locking and per-event identity scoping cleanly.",
+        category: "Summit",
+        date: "2027-12-02",
+        mode: "online",
+        meetingLink: "https://meet.northstarforum.in/identity-guard",
+        contactEmail: "guard@northstarforum.in",
+        maxCapacity: 3,
+        registrationStartDate: "2026-01-01T00:00",
+        registrationEndDate: "2027-12-01T23:59",
+        ticketCategories: [{ name: "General Pass", description: "3 seats", quantity: 3 }],
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const multiEvent = (await createRes.json()).event;
+
+    await fetch(`${baseUrl}/api/events/${multiEvent.id}/status`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${orgAToken}`,
+      },
+      body: JSON.stringify({ status: "published" }),
+    });
+
+    const tierId = multiEvent.ticketCategories[0].id;
+    const payload = {
+      ticketCategoryId: tierId,
+      submittedData: {
+        "Full Name": "Kavya Menon",
+        "Email Address": "kavya.menon@example.in",
+        "Phone Number": "+91 98765 12340",
+      },
+    };
+
+    const [a, b] = await Promise.all([
+      fetch(`${baseUrl}/api/public/events/${multiEvent.slug}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+      fetch(`${baseUrl}/api/public/events/${multiEvent.slug}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    ]);
+
+    assert.deepEqual([a.status, b.status].sort(), [201, 409]);
+    const checkAfter = await fetch(`${baseUrl}/api/public/events/${multiEvent.slug}`);
+    assert.equal((await checkAfter.json()).event.remainingSeats, 2);
+  });
 });

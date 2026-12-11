@@ -28,4 +28,14 @@
       color: #ffffff;
     }
   }
+
+  &--warning {
+    background: var(--status-warn-bg);
+    color: var(--status-warn-text);
+    border: 1px solid color-mix(in srgb, var(--status-warn-text) 30%, transparent);
+
+    svg {
+      color: var(--status-warn-text);
+    }
+  }
 }

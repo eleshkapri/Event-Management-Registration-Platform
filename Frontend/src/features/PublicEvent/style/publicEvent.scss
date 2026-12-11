@@ -616,6 +616,12 @@
   justify-content: center;
 }
 
+.public-reg-policy-note {
+  margin: -0.45rem 0 0.9rem 1.95rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
 .reg-submit-error {
   padding: 0.78rem 0.95rem;
   border-radius: var(--radius-md);
@@ -625,6 +631,19 @@
   color: #b91c1c;
   font-size: 0.85rem;
   font-weight: 600;
+  line-height: 1.45;
+
+  strong {
+    display: block;
+    font-size: 0.86rem;
+    margin-bottom: 0.2rem;
+  }
+
+  &--warning {
+    border-color: color-mix(in srgb, var(--status-warn-text) 40%, transparent);
+    background: var(--status-warn-bg);
+    color: var(--status-warn-text);
+  }
 }
 
 .download-modal-backdrop {

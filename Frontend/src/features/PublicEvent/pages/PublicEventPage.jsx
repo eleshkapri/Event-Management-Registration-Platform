@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 function BackToTopButton() {
   const [visible, setVisible] = useState(false);
@@ -67,8 +67,10 @@ export default function PublicEventPage() {
   const [answers, setAnswers] = useState({});
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
+  const [submitIsWarning, setSubmitIsWarning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
+  const formAlertRef = useRef(null);
 
   const loading = loadedSlug !== slug;
 
@@ -153,6 +155,7 @@ export default function PublicEventPage() {
     e.preventDefault();
     if (isClosed || submitting) return;
     setSubmitError("");
+    setSubmitIsWarning(false);
 
     const errs = validateDynamicAnswers(event.formFields || [], answers);
     setErrors(errs);
@@ -172,12 +175,15 @@ export default function PublicEventPage() {
       setConfirmation(res.confirmation);
       setAnswers({});
       setErrors({});
+      setSubmitIsWarning(false);
       setRefreshTick((n) => n + 1);
       showToast(res.message || "Registration confirmed!");
     } catch (err) {
       const data = err?.response?.data || {};
+      const isDuplicate = data.code === "DUPLICATE_REGISTRATION";
       const msg = data.message || "Could not complete registration. Please check your entries.";
       setSubmitError(msg);
+      setSubmitIsWarning(isDuplicate);
       if (data.fieldErrors) {
         const mapped = {};
         for (const fld of event.formFields || []) {
@@ -190,7 +196,10 @@ export default function PublicEventPage() {
       if (err?.response?.status === 409) {
         setRefreshTick((n) => n + 1);
       }
-      showToast(msg, "danger");
+      showToast(msg, isDuplicate ? "warning" : "danger");
+      requestAnimationFrame(() => {
+        formAlertRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
     } finally {
       setSubmitting(false);
     }
@@ -388,9 +397,19 @@ export default function PublicEventPage() {
                         <span className="step-num">2</span>
                         <strong>Attendee Information</strong>
                       </div>
+                      <p className="public-reg-policy-note">
+                        Limit: 1 ticket per unique full name, email address, and phone number.
+                      </p>
                       {submitError && (
-                        <div className="reg-submit-error" role="alert">
-                          {submitError}
+                        <div
+                          ref={formAlertRef}
+                          className={`reg-submit-error ${
+                            submitIsWarning ? "reg-submit-error--warning" : ""
+                          }`}
+                          role="alert"
+                        >
+                          {submitIsWarning && <strong>Only 1 Ticket Per Attendee Detail</strong>}
+                          <span>{submitError}</span>
                         </div>
                       )}
                       <DynamicFormRenderer
@@ -405,6 +424,7 @@ export default function PublicEventPage() {
                             setErrors((p) => ({ ...p, [matchField.id]: "" }));
                           }
                           setSubmitError("");
+                          setSubmitIsWarning(false);
                         }}
                       />
                       <button

@@ -12,6 +12,103 @@ const { sanitizeText } = require("../utils/security");
 const { validateDynamicSubmission } = require("../validators/form.validator");
 
 const REG_ID_RE = /^EVT-\d{4}-[A-F0-9]{4,10}$/i;
+const activeRegistrationIdentityLocks = new Set();
+
+function escapeRegexChars(value) {
+  return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function normalizeAttendeeName(name) {
+  return String(name || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function normalizeAttendeePhone(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
+function buildDuplicateQuery({ eventId, cleanName, cleanEmail, cleanPhone, normalizedName, normalizedPhone }) {
+  const orClauses = [{ participantEmail: cleanEmail }];
+
+  if (cleanPhone !== "—" && normalizedPhone.length >= 6) {
+    // Allow optional country/trunk prefix digits (e.g. +91, 0091, 0) on un-normalized legacy phone records.
+    const prefixRe = normalizedPhone.length === 10 ? "(?:\\D*|\\D*\\d{1,4}\\D*)" : "\\D*";
+    const legacyPhoneRe = new RegExp(`^${prefixRe}${normalizedPhone.split("").join("\\D*")}\\D*$`);
+    orClauses.push({ participantPhoneNormalized: normalizedPhone });
+    orClauses.push({ participantPhone: cleanPhone });
+    orClauses.push({ participantPhone: legacyPhoneRe });
+  }
+
+  if (cleanName !== "Event Attendee" && normalizedName.length >= 2) {
+    const escapedWords = normalizedName
+      .split(" ")
+      .filter(Boolean)
+      .map(escapeRegexChars)
+      .join("\\s+");
+    orClauses.push({ participantNameNormalized: normalizedName });
+    if (escapedWords) {
+      orClauses.push({ participantName: new RegExp(`^\\s*${escapedWords}\\s*$`, "i") });
+    }
+  }
+
+  return {
+    eventId,
+    status: "confirmed",
+    $or: orClauses,
+  };
+}
+
+function detectDuplicateFields(existingDoc, { cleanEmail, normalizedName, normalizedPhone }) {
+  const conflicts = [];
+  if (String(existingDoc.participantEmail || "").trim().toLowerCase() === cleanEmail) {
+    conflicts.push("email");
+  }
+  const existingPhoneNorm =
+    existingDoc.participantPhoneNormalized || normalizeAttendeePhone(existingDoc.participantPhone);
+  if (normalizedPhone && existingPhoneNorm && existingPhoneNorm === normalizedPhone) {
+    conflicts.push("phone");
+  }
+  const existingNameNorm =
+    existingDoc.participantNameNormalized || normalizeAttendeeName(existingDoc.participantName);
+  if (normalizedName && existingNameNorm && existingNameNorm === normalizedName) {
+    conflicts.push("name");
+  }
+  return conflicts;
+}
+
+function buildDuplicateWarningPayload({ conflicts, formFields = [] }) {
+  const labels = {
+    email: "email address",
+    phone: "phone number",
+    name: "full name",
+  };
+  const conflictList = conflicts.length > 0 ? conflicts : ["email", "phone", "name"];
+  const conflictText = conflictList.map((k) => labels[k] || k).join(", ");
+
+  const fieldErrors = {};
+  for (const field of formFields) {
+    const lbl = String(field?.label || "");
+    const lower = lbl.toLowerCase();
+    if (conflictList.includes("email") && (field.type === "email" || /email|e-mail/.test(lower))) {
+      fieldErrors[lbl] = "Only 1 ticket is allowed per email address. Enter a new email.";
+    } else if (conflictList.includes("phone") && (field.type === "phone" || /phone|mobile|contact/.test(lower))) {
+      fieldErrors[lbl] = "Only 1 ticket is allowed per phone number. Enter a new number.";
+    } else if (conflictList.includes("name") && /full\s*name|\bname\b/.test(lower) && !/college|company|org/.test(lower)) {
+      fieldErrors[lbl] = "Only 1 ticket is allowed per attendee name. Enter new details.";
+    }
+  }
+
+  return {
+    code: "DUPLICATE_REGISTRATION",
+    duplicateFields: conflictList,
+    message: `Only one ticket can be generated per attendee (matching ${conflictText} already used). Please use new details for another ticket.`,
+    fieldErrors,
+  };
+}
 
 function generateRegistrationCode() {
   const year = new Date().getFullYear();
@@ -47,6 +144,7 @@ async function createRegistrationDocumentWithRetry(docPayload) {
 
 async function registerParticipantController(req, res) {
   let reservedSeat = null;
+  const acquiredLocks = [];
 
   try {
     const rawSlug = String(req.params.slug || "")
@@ -113,6 +211,65 @@ async function registerParticipantController(req, res) {
     }
     if (!fallbackPhone) fallbackPhone = "—";
 
+    const normalizedName =
+      fallbackName !== "Event Attendee" ? normalizeAttendeeName(fallbackName) : "";
+    const normalizedPhone =
+      fallbackPhone !== "—" ? normalizeAttendeePhone(fallbackPhone) : "";
+
+    const eventKey = String(event._id);
+    const candidateLocks = [`${eventKey}:email:${fallbackEmail}`];
+    if (normalizedPhone.length >= 6) candidateLocks.push(`${eventKey}:phone:${normalizedPhone}`);
+    if (normalizedName.length >= 2) candidateLocks.push(`${eventKey}:name:${normalizedName}`);
+
+    const inflightConflicts = [];
+    for (const lockKey of candidateLocks) {
+      if (activeRegistrationIdentityLocks.has(lockKey)) {
+        if (lockKey.includes(":email:")) inflightConflicts.push("email");
+        else if (lockKey.includes(":phone:")) inflightConflicts.push("phone");
+        else if (lockKey.includes(":name:")) inflightConflicts.push("name");
+      }
+    }
+    if (inflightConflicts.length > 0) {
+      return res.status(409).json(
+        buildDuplicateWarningPayload({
+          conflicts: inflightConflicts,
+          formFields: event.formFields || [],
+        })
+      );
+    }
+
+    for (const lockKey of candidateLocks) {
+      activeRegistrationIdentityLocks.add(lockKey);
+      acquiredLocks.push(lockKey);
+    }
+
+    const existingDuplicate = await Registration.findOne(
+      buildDuplicateQuery({
+        eventId: event._id,
+        cleanName: fallbackName,
+        cleanEmail: fallbackEmail,
+        cleanPhone: fallbackPhone,
+        normalizedName,
+        normalizedPhone,
+      })
+    )
+      .select("participantName participantEmail participantPhone participantNameNormalized participantPhoneNormalized")
+      .lean();
+
+    if (existingDuplicate) {
+      const conflicts = detectDuplicateFields(existingDuplicate, {
+        cleanEmail: fallbackEmail,
+        normalizedName,
+        normalizedPhone,
+      });
+      return res.status(409).json(
+        buildDuplicateWarningPayload({
+          conflicts,
+          formFields: event.formFields || [],
+        })
+      );
+    }
+
     const reservation = await reserveTicketSeatAtomically({
       event,
       ticketCategoryId: String(ticketCategoryId),
@@ -132,8 +289,10 @@ async function registerParticipantController(req, res) {
       ticketCategoryId: reservation.tier._id,
       ticketCategoryName: reservation.tier.name,
       participantName: fallbackName,
+      participantNameNormalized: normalizedName,
       participantEmail: fallbackEmail,
       participantPhone: fallbackPhone,
+      participantPhoneNormalized: normalizedPhone,
       submittedData: validation.submittedData,
       status: "confirmed",
     });
@@ -206,6 +365,10 @@ async function registerParticipantController(req, res) {
     return res.status(500).json({
       message: err?.message || "Could not complete registration. Please try again.",
     });
+  } finally {
+    for (const lockKey of acquiredLocks) {
+      activeRegistrationIdentityLocks.delete(lockKey);
+    }
   }
 }
 
