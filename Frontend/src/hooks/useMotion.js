@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Reveal-once IntersectionObserver so scrolled sections stay settled without
- * re-hiding or trailing behind rapid upward/downward scrolling.
+ * Proactive bidirectional scroll-reveal observer:
+ * Expanded 140px margins start GPU glide before sections enter viewport,
+ * giving visible down + up motion without trailing behind scrolling.
  */
 export function useScrollReveal(depsKey = "") {
   useEffect(() => {
@@ -14,34 +15,38 @@ export function useScrollReveal(depsKey = "") {
       return undefined;
     }
 
-    const revealElement = (el) => {
-      el.classList.add("is-revealed");
-      el.classList.remove("is-above", "is-below");
+    const syncFromTop = (el, isVisible, top) => {
+      if (isVisible) {
+        el.classList.add("is-revealed");
+        el.classList.remove("is-above", "is-below");
+        return;
+      }
+      el.classList.remove("is-revealed");
+      if (top < 0) {
+        el.classList.add("is-above");
+        el.classList.remove("is-below");
+      } else {
+        el.classList.add("is-below");
+        el.classList.remove("is-above");
+      }
     };
 
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
-            revealElement(entry.target);
-            observer.unobserve(entry.target);
-          }
+          syncFromTop(entry.target, entry.isIntersecting, entry.boundingClientRect.top);
         }
       },
-      { threshold: 0.02, rootMargin: "80px 0px -10px 0px" }
+      { threshold: 0.01, rootMargin: "140px 0px 140px 0px" }
     );
 
     const viewHeight = window.innerHeight;
     const initialRects = elements.map((el) => el.getBoundingClientRect());
     elements.forEach((el, idx) => {
       const rect = initialRects[idx];
-      if (rect.top < viewHeight * 1.05 && rect.bottom > 0) {
-        revealElement(el);
-      } else {
-        el.classList.remove("is-revealed", "is-above");
-        el.classList.add("is-below");
-        observer.observe(el);
-      }
+      const inView = rect.top < viewHeight + 120 && rect.bottom > -120;
+      syncFromTop(el, inView, rect.top);
+      observer.observe(el);
     });
 
     return () => observer.disconnect();
@@ -49,13 +54,15 @@ export function useScrollReveal(depsKey = "") {
 }
 
 /**
- * Lightweight rAF scroll progress bar driver without scroll-coupled image transforms.
+ * Lightweight rAF scroll progress driver updating ONLY the compositor scroll rail
+ * and scoped .lp-hero Y-translation parallax (zero documentElement invalidation).
  */
 export function useScrollProgress(containerRef) {
   useEffect(() => {
     const target = containerRef?.current || window;
     let rafId = 0;
     let cachedMaxScroll = 1;
+    let lastHeroP = -1;
 
     const measureScrollBounds = () => {
       const el = containerRef?.current;
@@ -70,10 +77,19 @@ export function useScrollProgress(containerRef) {
       const scope = el || document;
       const y = el ? el.scrollTop : window.scrollY;
       const progress = Math.min(1, Math.max(0, y / cachedMaxScroll));
+      const heroProgress = Number(Math.min(1, Math.max(0, y / 600)).toFixed(3));
 
       const railFill = scope.querySelector(".lp-scroll-rail__fill");
       if (railFill) {
         railFill.style.transform = `scaleX(${progress.toFixed(4)})`;
+      }
+
+      if (heroProgress !== lastHeroP) {
+        lastHeroP = heroProgress;
+        const heroEl = scope.querySelector(".lp-hero");
+        if (heroEl) {
+          heroEl.style.setProperty("--hero-p", String(heroProgress));
+        }
       }
     };
 

@@ -129,7 +129,7 @@ export default function Register() {
           </div>
         </div>
 
-        <div className="auth-showcase__floating-card anim-enter">
+        <div className="auth-showcase__floating-card anim-float">
           <div className="card-row">
             <strong>Built-in Ownership Isolation</strong>
             <span className="chip">Server-Enforced</span>

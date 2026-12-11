@@ -24,14 +24,15 @@
   &::after {
     content: "";
     position: fixed;
-    inset: 0;
+    inset: -16px;
     z-index: -1;
     pointer-events: none;
     contain: strict;
-    transform: translateZ(0);
+    will-change: transform;
+    animation: ecAuraFloat 16s ease-in-out infinite;
     background-image:
-      radial-gradient(620px circle at 2% 28%, color-mix(in srgb, var(--accent-primary) 12%, transparent), transparent 65%),
-      radial-gradient(660px circle at 98% 72%, color-mix(in srgb, var(--accent-secondary) 12%, transparent), transparent 65%);
+      radial-gradient(620px circle at 2% 28%, color-mix(in srgb, var(--accent-primary) 13%, transparent), transparent 65%),
+      radial-gradient(660px circle at 98% 72%, color-mix(in srgb, var(--accent-secondary) 13%, transparent), transparent 65%);
   }
 }
 

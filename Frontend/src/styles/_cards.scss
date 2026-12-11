@@ -13,6 +13,20 @@
       border-color 0.2s ease,
       box-shadow 0.24s var(--ease-spring);
 
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(
+        420px circle at 100% 0%,
+        color-mix(in srgb, var(--accent-primary) 7%, transparent),
+        transparent 60%
+      );
+      opacity: 0;
+      transition: opacity 0.24s ease;
+      pointer-events: none;
+    }
+
     &::after {
       content: "";
       position: absolute;
@@ -26,9 +40,13 @@
     }
 
     &:hover {
-      transform: translateY(-4px);
+      transform: translate3d(0, -3px, 0);
       border-color: var(--border-strong);
       box-shadow: var(--shadow-md);
+
+      &::before {
+        opacity: 1;
+      }
 
       &::after {
         transform: scaleX(1);

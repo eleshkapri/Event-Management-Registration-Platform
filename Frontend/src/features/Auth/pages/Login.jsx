@@ -86,7 +86,7 @@ export default function Login() {
           </div>
         </div>
 
-        <div className="auth-showcase__floating-card anim-enter">
+        <div className="auth-showcase__floating-card anim-float">
           <div className="card-row">
             <strong>TechFest 2027 — Distributed Systems Summit</strong>
             <span className="chip">Feb 18, 2027 • New Delhi</span>
