@@ -37,7 +37,7 @@ Full-stack multi-tenant event management, no-code landing page builder, dynamic 
 | **Backend** | **Node.js**, **Express 5** (`^5.2.1`), **CommonJS** | Lightweight REST API with async error handling, modular router → controller → service → validator separation, cookie & header authentication, and minimal runtime footprint. |
 | **Database** | **MongoDB + Mongoose 9** (`^9.0.0`) | Explained below. |
 | **Validation & Security** | **Zod 4** (`^4.6.7`), **`bcryptjs`** (`^3.0.3`), **`jsonwebtoken`** (`^9.0.3`), **`cookie-parser`** (`^1.4.7`), **CORS**, custom sanitization & rate-limiting middlewares | Strict client-and-server schema validation, salted password hashing (12 rounds), `HttpOnly` JWT cookies with server-side SHA-256 token blacklisting, CSRF origin guards, and magic-byte image inspection (`multer` memory storage). |
-| **Email & QR Passes** | **`nodemailer`** (`^10.6.6`), **`qrcode`** (`^1.5.4`) | Supports Gmail OAuth2 (`GOOGLE_*` / `CLIENT_*`), SMTP credentials, or zero-config JSON preview fallback in development; generates inline/downloadable QR passes linking to live verification passes (`/ticket/:registrationId`). |
+| **Email & QR Passes** | **`nodemailer`** (`^10.6.6`), **`qrcode`** (`^1.5.4`), Gmail REST API (`443`) | Primary **Gmail OAuth2 REST API over HTTPS (`port 443`)** with `multipart/related` root MIME for inline QR passes (immune to cloud SMTP port blocks), automatic IPv4 SMTP fallback, and zero-config JSON preview fallback in dev; generates scannable QR verification passes (`/ticket/:registrationId`). |
 | **Testing** | Native **`node --test`** + **`mongodb-memory-server`** (`^12.0.0`) | Isolated, deterministic integration suites across all 10 modules plus a dedicated security hardening suite without polluting local or cloud databases. |
 
 ### Why MongoDB (NoSQL) Instead of a Relational Database?
@@ -63,7 +63,7 @@ The codebase is built modularly to match the hiring assignment specification end
 | **5. Dynamic Form Builder** | Core + Bonus | Configurable registration fields per event: mark mandatory/optional, reorder fields, custom options for `dropdown`/`radio`/`checkbox`, plus `short_text`, `long_text`, `email`, `phone`, `number`, `date`, optional custom min/max length & number range rules, and **Bonus** `file` field schema. Shared client+server validator runs on live submission. | `form.controller.js`, `form.validator.js` | `FormBuilder/components/FormBuilderTab.jsx`, `DynamicFormRenderer.jsx`, `FormBuilder/utils/validateForm.js` |
 | **6. Ticket Categories & Capacity** | Core | Multiple complimentary ticket categories per event, per-tier `quantity` caps, global event `maxCapacity`, optional registration start/end dates, live seat counters, and atomic seat reservation (`$inc` conditional lock) preventing overbooking races. | `ticket.controller.js`, `ticket.validator.js`, `ticket.service.js` | `Tickets/components/TicketsTab.jsx` |
 | **7. Publishing & Public Link** | Core | Readable collision-safe public URL (`/event/:slug`), publish readiness validation, publish / unpublish (`draft`) / close registrations / cancel state machine, and anonymous access blocking for `draft`, `takedown`, or inactive orgs. | `event.controller.js`, `publicEvent.controller.js` | `Events/pages/EventManagePage.jsx`, `PublicEvent/pages/PublicEventPage.jsx` |
-| **8. Participant Registration & QR** | Core + Bonus | Anonymous participant registration saving all dynamic `submittedData`, unique `EVT-YYYY-HEX` ID, duplicate `(eventId, email/phone)` guard, honeypot anti-bot filter, confirmation screen, Nodemailer HTML/text confirmation email (Gmail OAuth2 / SMTP / dev JSON fallback), and **Bonus** downloadable PNG QR ticket + live `/ticket/:registrationId` pass page. | `registration.controller.js`, `email.service.js`, `qr.service.js`, `email.templates.js` | `PublicEvent/components/PublicRegistrationFormCard.jsx`, `RegistrationConfirmation.jsx`, `PublicEvent/pages/TicketPassPage.jsx` |
+| **8. Participant Registration & QR** | Core + Bonus | Anonymous participant registration saving all dynamic `submittedData`, unique `EVT-YYYY-HEX` ID, duplicate `(eventId, email/phone)` guard, server `_hp_website` spam check, confirmation screen, confirmation email (Gmail REST HTTPS / IPv4 SMTP / dev JSON fallback), and **Bonus** downloadable PNG QR ticket + live `/ticket/:registrationId` pass page. | `registration.controller.js`, `email.service.js`, `qr.service.js`, `email.templates.js` | `PublicEvent/components/PublicRegistrationFormCard.jsx`, `RegistrationConfirmation.jsx`, `PublicEvent/pages/TicketPassPage.jsx` |
 | **9. Event Management Dashboard** | Core + Bonus | Per-event management hub featuring live `$facet` analytics (total registrations, remaining seats, tier fill breakdown, **Bonus** registrations-over-time bar chart), ReDoS-safe search (`name`, `email`, `phone`, `registrationId`), category/date filters, detail modal, formula-safe CSV export, and event lifecycle actions. | `management.controller.js`, `event.controller.js` | `Events/components/AnalyticsOverviewTab.jsx`, `ParticipantsTab.jsx`, `Events/pages/EventManagePage.jsx` |
 | **10. Platform Admin Panel** | Bonus | Separate `/admin/login` RBAC authentication, platform-wide KPI overview, organization activate/deactivate enforcement (suspending logins & hiding org public pages), and event `takedown` / restore moderation. | `admin.controller.js`, `admin.middleware.js`, `admin.validator.js` | `Admin/pages/AdminLoginPage.jsx`, `Admin/pages/AdminDashboardPage.jsx` |
 | **11. UI / UX** | Applies to All | Responsive `320px`–`1440px+` editorial layout, Light/Dark theme persistence, GPU-composited scroll reveals, skeleton/empty states, ARIA focus-trapped modals, and synchronized client/server validation feedback. | Global validation & structured JSON errors across all endpoints | `styles/`, `components/`, `hooks/useMotion.js`, `context/` |
@@ -176,7 +176,7 @@ EMAIL_FROM="EventCraft <your_gmail@gmail.com>"
 
 > **Note on optional Backend flags**:
 > - If neither Gmail OAuth2 nor `SMTP_*` keys are configured in development, Nodemailer safely drops into **JSON transport mode** (`email.service.js`) so registrations, confirmation views, and QR downloads still work without crashing.
-> - Optional deployment flags supported in `Backend/src`: `CORS_ORIGINS` (comma-separated allowed origins), `TRUST_PROXY=true`, `DISABLE_DEV_SEED=true`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`.
+> - Optional deployment flags supported in `Backend/src`: `CORS_ORIGINS` (comma-separated allowed origins), `FRONTEND_URL`, `TRUST_PROXY=true`, `DISABLE_DEV_SEED=true`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`.
 
 #### Frontend (`Frontend/.env` from [`Frontend/.env.example`](Frontend/.env.example))
 
@@ -388,15 +388,16 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 ## 9. Security & Performance Architecture
 
 - **Multi-Tenant Server Isolation**: Every `/api/events/:id*` route passes through `authOrganization` followed by `verifyEventOwnership`, ensuring an organization can never read, edit, export, or delete another organization's events or participant data via IDOR.
-- **Session Hardening & CSRF Defense**: JWTs are delivered via `HttpOnly`, `SameSite=Lax` cookies rather than readable `localStorage`. Logout hashes tokens with SHA-256 into `tokenBlacklists` (with TTL expiration). State-changing cookie-authenticated requests enforce `Sec-Fetch-Site` and allowed `Origin`/`Referer` verification (`enforceCookieCsrfGuard` in `Backend/src/app.js`).
+- **Session Hardening & CSRF Defense**: JWTs are delivered via `HttpOnly` cookies (`SameSite=Lax` in local dev, `SameSite=None; Secure` in cross-site production HTTPS) rather than readable `localStorage`. Logout hashes tokens with SHA-256 into `tokenBlacklists` (with TTL expiration). State-changing cookie-authenticated requests block `Origin: null` frames and enforce `Sec-Fetch-Site` + explicit `CLIENT_URL`/`CORS_ORIGINS` + `X-Requested-With: XMLHttpRequest` verification (`enforceCookieCsrfGuard` in `Backend/src/app.js`).
+- **Cloud-Resilient Email & MIME Security**: Outbound confirmation emails use Gmail REST API (`oauth2.googleapis.com` + `gmail.googleapis.com` over HTTPS port `443`) with a `multipart/related` RFC-2822 builder (`buildRawMimeMessage`), unwrapped `EMAIL_FROM` header sanitization (`unwrapOuterQuotes`), IPv4 (`family: 4`) SMTP fallback, and automatic stripping of non-routable localhost/LAN links from email bodies.
 - **Upload Security**: `multer.memoryStorage()` restricts payloads to 3 MB, checks MIME + extension, inspects raw **magic bytes** (`detectImageExtension`) before writing UUID-named files to disk, and tracks ownership in `uploadAssets` so organizations cannot unlink assets belonging to another tenant.
 - **Injection & Abuse Mitigations**:
   - `sanitizeRequestPayload` recursively removes MongoDB `$`-prefixed keys and strips dangerous script/event vectors while preserving legitimate dotted question labels inside `submittedData` and `formFields`.
   - Participant search escapes regex metacharacters (`escapeRegexLiteral`) to prevent ReDoS.
   - CSV exports neutralize formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) with `escapeCsvCell`.
-  - Duplicate ticket prevention blocks duplicate confirmed registrations per `(eventId, email)` and `(eventId, normalizedPhone)` alongside an anti-bot honeypot (`_hp_website`).
+  - Duplicate ticket prevention blocks duplicate confirmed registrations per `(eventId, email)` and `(eventId, normalizedPhone)` alongside a server-side `_hp_website` spam payload guard (with no hidden DOM input that could trip browser Autofill).
   - HTTP hardening headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, strict CSP on API responses, `Referrer-Policy`, `Permissions-Policy`, disabled `X-Powered-By`) and sliding-window rate limiters across `/api`, `/api/auth/*`, `/api/admin/login`, and `/api/public/*`.
-- **Database & UI Performance**: `$facet` analytics aggregation in `management.controller.js`, batched tier lookups avoiding N+1 loops in `listOrgEventsController`, Vite route/vendor chunk splitting (`vendor-react`, `vendor-axios`), cached OAuth2 email transporter reuse, and GPU-composited (`transform`/`opacity`) scroll reveals.
+- **Database & UI Performance**: `$facet` analytics aggregation in `management.controller.js`, batched tier lookups avoiding N+1 loops in `listOrgEventsController`, Vite route/vendor chunk splitting (`vendor-react`, `vendor-axios`), `45s` client timeout tolerance for free-tier cloud cold starts (`Frontend/src/services/api.js`), cached OAuth2 access token / transporter reuse, and GPU-composited (`transform`/`opacity`) scroll reveals.
 
 ---
 
@@ -406,7 +407,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 - **Modules 1–9 (Core)**: Complete end-to-end implementation across Organization Auth, Dashboard, Event Creation, Landing Page Builder (2 templates, 5 theme palettes, 3 font presets, 7 customizable sections, Up/Down ordering, banner/logo uploads, live modal preview), Dynamic Registration Form Builder (10 field types, custom length/range validation), Ticket Categories & Atomic Capacity Control (per-tier caps, global cap, start/end dates), Publishing & Public URLs (`/event/:slug`), Participant Registration (Confirmation screen, `EVT-YYYY-HEX`, email delivery, PNG QR ticket download + `/ticket/:registrationId` pass verification), and Event Management Dashboard (Analytics, Over-Time Chart, Search/Filter, Participant Detail Modal, CSV Export, Lifecycle Actions).
 - **Module 10 (Bonus Admin Panel)**: Dedicated Admin Login (`/admin/login`), platform overview metrics, organization activate/deactivate controls, and event moderation (`takedown` / restore).
-- **Module 11 (UI/UX) & Extras**: Responsive layouts (`320px`–`1440px+`), light/dark warm-stone editorial theme switcher, loading skeletons, accessible keyboard-trapped modals (`useModalAccessibility`), promo video link + multi-image gallery (Bonus Module 3), and 66 passing automated tests across 11 suites.
+- **Module 11 (UI/UX) & Extras**: Responsive layouts (`320px`–`1440px+` with wrapping topbar actions verified at `0px` horizontal overflow across `320px`, `375px`, `768px`, `1024px`, `1440px`), light/dark warm-stone editorial theme switcher, loading skeletons, accessible keyboard-trapped modals (`useModalAccessibility`), promo video link + multi-image gallery (Bonus Module 3), and **67 passing automated tests** across 11 suites.
 
 ### Scoped / Skipped Items
 
@@ -418,7 +419,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 - **Ephemeral Hosting Disk on Cloud Free Tiers**: Because uploaded organizer media defaults to `Backend/uploads/`, deploying the Backend onto stateless ephemeral dynos (such as Render free tier) clears newly uploaded local images across container restarts until `saveValidatedImage` (`Backend/src/middlewares/upload.middleware.js`) is wired to persistent object storage (S3/Cloudinary/R2). Stock assets under `Frontend/public/images` remain unaffected.
 - **Single-Instance In-Memory Rate Limiters & Locks**: Rate limiting (`rateLimit.middleware.js`) and in-flight duplicate-registration identity locks (`activeRegistrationIdentityLocks`) live in Node process memory. Scaling to multiple backend replicas would require backing both with Redis.
-- **Gmail OAuth2 Testing-Mode App Restriction**: If you connect a personal Google Cloud OAuth2 app in "Testing" publishing status for Gmail sending, Google delivers only to addresses added under OAuth *Test Users* until the Google OAuth app is published/verified or paired with a domain SMTP provider (Resend/SendGrid/Mailtrap).
+- **Gmail OAuth2 Consent Mode & Send-As Name**: Personal Google Cloud OAuth2 apps require **`Gmail API` enabled** in Google Cloud Console for port-443 REST sending; in *Testing* publishing status, test-user limits apply until published, and Gmail Web's *Accounts and Import → Send mail as* display name governs the mailbox profile name shown by Gmail REST API.
 
 ---
 
@@ -449,7 +450,7 @@ EventCraft can be deployed completely free using free tiers:
      - `CLIENT_URL=https://<your-app>.vercel.app`
      - `PUBLIC_URL=https://<your-app>.vercel.app`
      - `CORS_ORIGINS=https://<your-app>.vercel.app`
-     - Gmail OAuth2 (`GOOGLE_USER`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `EMAIL_FROM`) or SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`), or leave unset if testing UI/QR without external mail.
+     - Gmail OAuth2 (`GOOGLE_USER`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `EMAIL_FROM=EventCraft <your_gmail@gmail.com>` — enable **Gmail API** in Google Cloud Console so port `443` delivery works cleanly on Render Free Tier) or SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`), or leave unset if testing UI/QR without external mail.
      - *(Optional)* Set `ADMIN_EMAIL` / `ADMIN_PASSWORD` to customize the hosted admin login, or `DISABLE_DEV_SEED=true` if deploying a blank database without showcase demo events.
 3. **Frontend — Vercel (Hobby Free Tier)**
    - Import the same GitHub repository and set **Root Directory** to `Frontend` (**Framework Preset**: Vite).
@@ -486,4 +487,4 @@ npm audit --omit=dev
 - **GitHub Repository**: https://github.com/eleshkapri/Event-Management-Registration-Platform
 - **Live Deployment URL (Frontend — Vercel)**: https://eventcraft-platform-s.vercel.app/
 - **Live Backend API Health (Render)**: https://event-management-registration-platform-6v17.onrender.com/api/health
-- **Walkthrough Demo Video (3–5 mins)**: *Pending recording — add Loom / unlisted YouTube URL showing: org sign-up → create event → landing builder → form builder → ticket categories → publish → public registration → participants & CSV export*
+- **Walkthrough Demo Video (Loom, 3m 16s)**: https://www.loom.com/share/3836999c7f594ec5a623ac601497803d
