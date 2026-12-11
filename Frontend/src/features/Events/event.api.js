@@ -60,3 +60,34 @@ export async function deleteEventById(eventId) {
   const { data } = await api.delete(`/api/events/${eventId}`);
   return data;
 }
+
+export async function getEventAnalytics(eventId) {
+  const { data } = await api.get(`/api/events/${eventId}/analytics`);
+  return data;
+}
+
+export async function listEventParticipants(eventId, { search = "", categoryId = "all", date = "" } = {}) {
+  const params = {};
+  if (search.trim()) params.search = search.trim();
+  if (categoryId && categoryId !== "all") params.categoryId = categoryId;
+  if (date) params.date = date;
+
+  const { data } = await api.get(`/api/events/${eventId}/participants`, { params });
+  return data;
+}
+
+export async function exportEventParticipantsCsv(
+  eventId,
+  { search = "", categoryId = "all", date = "" } = {}
+) {
+  const params = {};
+  if (search.trim()) params.search = search.trim();
+  if (categoryId && categoryId !== "all") params.categoryId = categoryId;
+  if (date) params.date = date;
+
+  const response = await api.get(`/api/events/${eventId}/participants/export`, {
+    params,
+    responseType: "blob",
+  });
+  return response.data;
+}

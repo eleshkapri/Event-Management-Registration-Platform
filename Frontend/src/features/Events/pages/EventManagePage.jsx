@@ -45,7 +45,7 @@ export default function EventManagePage() {
   const { eventId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { registrations, showToast } = usePlatform();
+  const { showToast } = usePlatform();
 
   const [event, setEvent] = useState(null);
   const [loadedKey, setLoadedKey] = useState("");
@@ -55,6 +55,7 @@ export default function EventManagePage() {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [liveParticipantCount, setLiveParticipantCount] = useState(null);
 
   const loading = loadedKey !== eventId;
 
@@ -141,7 +142,8 @@ export default function EventManagePage() {
     (sum, t) => sum + (Number(t.registeredCount) || 0),
     0
   );
-  const participantCount = registrations.filter((r) => r.eventId === event.id).length || totalClaimed;
+  const participantCount =
+    liveParticipantCount !== null ? liveParticipantCount : (event.claimedSeats ?? totalClaimed);
 
   const copyUrl = async () => {
     const full = `${window.location.origin}/event/${event.slug}`;
@@ -354,7 +356,12 @@ export default function EventManagePage() {
           {activeTab === "tickets" && (
             <TicketsTab key={event.id} event={event} onEventUpdated={setEvent} />
           )}
-          {activeTab === "participants" && <ParticipantsTab event={event} />}
+          {activeTab === "participants" && (
+            <ParticipantsTab
+              event={event}
+              onTotalCountChange={(total) => setLiveParticipantCount(total)}
+            />
+          )}
           {activeTab === "details" && (
             <EventDetailsTab key={event.id} event={event} onEventUpdated={setEvent} />
           )}

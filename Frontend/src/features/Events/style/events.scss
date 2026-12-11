@@ -526,6 +526,109 @@
   }
 }
 
+.participants-mobile-list {
+  display: none;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.participant-mobile-card {
+  width: 100%;
+  text-align: left;
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+
+  &:hover {
+    border-color: var(--accent-primary);
+    background: var(--bg-surface);
+  }
+
+  &__top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+  }
+
+  &__name {
+    font-weight: 700;
+    font-size: 0.94rem;
+    color: var(--text-primary);
+  }
+
+  &__meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    font-size: 0.79rem;
+    color: var(--text-secondary);
+    overflow-wrap: break-word;
+  }
+
+  &__foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--border-default);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+
+    .link-hint {
+      font-weight: 700;
+      color: var(--accent-primary);
+    }
+  }
+}
+
+.participant-detail-core {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.65rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+
+  small {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    margin-bottom: 0.16rem;
+  }
+
+  strong {
+    font-size: 0.84rem;
+    color: var(--text-primary);
+    overflow-wrap: break-word;
+  }
+}
+
+@media (max-width: 680px) {
+  .participants-desktop-table {
+    display: none;
+  }
+
+  .participants-mobile-list {
+    display: flex;
+  }
+}
+
 .publish-strip {
   padding: 0.72rem 1.15rem;
   margin-bottom: 1rem;

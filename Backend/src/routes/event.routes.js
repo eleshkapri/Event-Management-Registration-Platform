@@ -9,6 +9,11 @@ const {
   updateEventStatusController,
 } = require("../controllers/event.controller");
 const { updateEventFormController } = require("../controllers/form.controller");
+const {
+  exportEventParticipantsCsvController,
+  getEventAnalyticsController,
+  listEventParticipantsController,
+} = require("../controllers/management.controller");
 const { updateEventTicketsController } = require("../controllers/ticket.controller");
 const { authOrganization } = require("../middlewares/auth.middleware");
 const { verifyEventOwnership } = require("../middlewares/ownership.middleware");
@@ -20,6 +25,9 @@ eventRouter.use(authOrganization);
 eventRouter.get("/", listOrgEventsController);
 eventRouter.post("/", createEventController);
 eventRouter.get("/:id", verifyEventOwnership, getEventByIdController);
+eventRouter.get("/:id/analytics", verifyEventOwnership, getEventAnalyticsController);
+eventRouter.get("/:id/participants", verifyEventOwnership, listEventParticipantsController);
+eventRouter.get("/:id/participants/export", verifyEventOwnership, exportEventParticipantsCsvController);
 eventRouter.patch("/:id", verifyEventOwnership, updateEventController);
 eventRouter.patch("/:id/status", verifyEventOwnership, updateEventStatusController);
 eventRouter.put("/:id/landing-page", verifyEventOwnership, updateLandingPageController);
