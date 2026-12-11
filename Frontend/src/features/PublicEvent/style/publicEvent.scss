@@ -65,6 +65,14 @@
       border-radius: 7px;
     }
   }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem 0.6rem;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
 }
 
 @media (max-width: 520px) {

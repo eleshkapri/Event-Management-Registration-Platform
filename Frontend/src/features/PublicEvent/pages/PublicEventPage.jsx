@@ -197,7 +197,7 @@ export default function PublicEventPage() {
           <span>EventCraft</span>
         </Link>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+        <div className="public-topbar__actions">
           {canManage ? (
             <Link to={`/events/${event.id}/manage`} className="btn btn--secondary btn--sm">
               Manage Event

@@ -16,6 +16,7 @@ const {
   normalizeSmtpPassword,
   resolveSenderAddress,
   sanitizeHttpHref,
+  sendEmail,
   sendRegistrationConfirmationEmail,
 } = require("../src/services/email.service");
 const { seedDemoOrganization } = require("../src/services/seed.service");
@@ -240,6 +241,69 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
       qrPngBuffer: Buffer.from("89504e470d0a1a0a", "hex"),
     });
     assert.equal(renderedEmail.sent, true);
+
+    // Verify HTTPS Gmail REST transport (bypasses blocked cloud SMTP ports)
+    const prevFetch = global.fetch;
+    const prevEmailTransport = process.env.EMAIL_TRANSPORT;
+    const prevGoogleKeys = {
+      GOOGLE_USER: process.env.GOOGLE_USER,
+      GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+      GOOGLE_REFRESH_TOKEN: process.env.GOOGLE_REFRESH_TOKEN,
+    };
+    try {
+      delete process.env.EMAIL_TRANSPORT;
+      process.env.GOOGLE_USER = "rest-sender@gmail.com";
+      process.env.GOOGLE_CLIENT_ID = "rest-client-id";
+      process.env.GOOGLE_CLIENT_SECRET = "rest-client-secret";
+      process.env.GOOGLE_REFRESH_TOKEN = "rest-refresh-token";
+
+      const seenRequests = [];
+      global.fetch = async (url, init = {}) => {
+        seenRequests.push({ url: String(url), method: init.method, body: init.body, headers: init.headers });
+        if (String(url).includes("oauth2.googleapis.com/token")) {
+          return new Response(JSON.stringify({ access_token: "ya29.mock-access", expires_in: 3600 }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ id: "gmail-msg-101" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      };
+
+      const restRes = await sendEmail({
+        to: "attendee@example.com",
+        subject: "TechFest Confirmation",
+        text: "Confirmed",
+        html: "<p>Confirmed</p>",
+        attachments: [
+          {
+            filename: "qr.png",
+            content: Buffer.from("89504e470d0a1a0a", "hex"),
+            contentType: "image/png",
+            cid: "eventcraft-ticket-qr",
+          },
+        ],
+      });
+      assert.equal(restRes.sent, true);
+      assert.equal(restRes.mode, "gmail-rest");
+      assert.equal(restRes.messageId, "gmail-msg-101");
+      assert.equal(seenRequests.length, 2);
+      assert.ok(seenRequests[1].url.includes("gmail.googleapis.com/gmail/v1/users/me/messages/send"));
+      const rawJson = JSON.parse(seenRequests[1].body);
+      assert.ok(typeof rawJson.raw === "string" && rawJson.raw.length > 40);
+      assert.ok(!rawJson.raw.includes("+") && !rawJson.raw.includes("/") && !rawJson.raw.includes("="));
+    } finally {
+      global.fetch = prevFetch;
+      if (prevEmailTransport === undefined) delete process.env.EMAIL_TRANSPORT;
+      else process.env.EMAIL_TRANSPORT = prevEmailTransport;
+      for (const [k, v] of Object.entries(prevGoogleKeys)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
 
     const regRes = await fetch(`${baseUrl}/api/public/events/techfest-2027/register`, {
       method: "POST",

@@ -311,7 +311,7 @@ async function registerParticipantController(req, res) {
         qrPngBuffer: qrAssets.qrPngBuffer,
       }),
       new Promise((resolve) =>
-        setTimeout(() => resolve({ sent: false, messageId: "", previewUrl: "" }), 9500)
+        setTimeout(() => resolve({ sent: false, messageId: "", previewUrl: "" }), 12000)
       ),
     ]);
 

@@ -56,7 +56,7 @@ export default function TicketPassPage() {
           <span>EventCraft</span>
         </Link>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+        <div className="public-topbar__actions">
           {ticket?.event?.slug && (
             <Link to={`/event/${ticket.event.slug}`} className="btn btn--secondary btn--sm">
               Event Page

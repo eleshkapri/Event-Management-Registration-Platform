@@ -1,4 +1,5 @@
 const nodemailer = require("nodemailer");
+const MailComposer = require("nodemailer/lib/mail-composer");
 const {
   buildConfirmationEmailContent,
   escapeHtml,
@@ -82,6 +83,106 @@ function resolveSenderAddress({ mode, host, user }) {
 
 let cachedTransportKey = "";
 let cachedTransportEntry = null;
+let cachedOAuthTokenKey = "";
+let cachedOAuthTokenEntry = null;
+
+function toBase64Url(buffer) {
+  return Buffer.from(buffer)
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function buildRawMimeMessage(mailOptions) {
+  return new Promise((resolve, reject) => {
+    const composer = new MailComposer(mailOptions);
+    composer.compile().build((err, messageBuffer) => {
+      if (err) reject(err);
+      else resolve(messageBuffer);
+    });
+  });
+}
+
+async function fetchGmailAccessToken(oauth) {
+  const tokenKey = `${oauth.user}:${oauth.clientId}:${oauth.clientSecret}:${oauth.refreshToken}`;
+  const now = Date.now();
+  if (
+    cachedOAuthTokenEntry &&
+    cachedOAuthTokenKey === tokenKey &&
+    cachedOAuthTokenEntry.expiresAt > now + 30000
+  ) {
+    return cachedOAuthTokenEntry.accessToken;
+  }
+
+  const body = new URLSearchParams({
+    client_id: oauth.clientId,
+    client_secret: oauth.clientSecret,
+    refresh_token: oauth.refreshToken,
+    grant_type: "refresh_token",
+  });
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.access_token) {
+      const reason = data.error_description || data.error || `HTTP ${res.status}`;
+      throw new Error(`OAuth2 token exchange failed: ${reason}`);
+    }
+    const expiresInMs = Math.max(Number(data.expires_in) || 3500, 60) * 1000;
+    cachedOAuthTokenKey = tokenKey;
+    cachedOAuthTokenEntry = {
+      accessToken: data.access_token,
+      expiresAt: Date.now() + expiresInMs,
+    };
+    return data.access_token;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendViaGmailHttpsApi(mailOptions, oauth) {
+  const accessToken = await fetchGmailAccessToken(oauth);
+  const rawBuffer = await buildRawMimeMessage(mailOptions);
+  const encodedRaw = toBase64Url(rawBuffer);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ raw: encodedRaw }),
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 401) {
+        cachedOAuthTokenEntry = null;
+      }
+      const errMsg = data?.error?.message || `HTTP ${res.status}`;
+      throw new Error(`Gmail REST API error (${res.status}): ${errMsg}`);
+    }
+    return {
+      sent: true,
+      mode: "gmail-rest",
+      messageId: data.id || "",
+      previewUrl: "",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function createEmailTransporter() {
   if (process.env.EMAIL_TRANSPORT === "json") {
@@ -103,6 +204,7 @@ function createEmailTransporter() {
     cachedTransportEntry = {
       transporter: nodemailer.createTransport({
         service: "gmail",
+        family: 4,
         auth: {
           type: "OAuth2",
           user: oauth.user,
@@ -110,9 +212,9 @@ function createEmailTransporter() {
           clientSecret: oauth.clientSecret,
           refreshToken: oauth.refreshToken,
         },
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 10000,
+        connectionTimeout: 6000,
+        greetingTimeout: 6000,
+        socketTimeout: 8000,
         disableFileAccess: true,
         disableUrlAccess: true,
       }),
@@ -139,10 +241,11 @@ function createEmailTransporter() {
         host,
         port,
         secure: port === 465,
+        family: 4,
         auth: { user, pass },
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 10000,
+        connectionTimeout: 6000,
+        greetingTimeout: 6000,
+        socketTimeout: 8000,
         disableFileAccess: true,
         disableUrlAccess: true,
       }),
@@ -196,9 +299,22 @@ function verifyEmailTransport() {
     return;
   }
 
+  if (mode === "gmail-oauth2") {
+    const oauth = getOAuth2Credentials();
+    if (oauth.ready) {
+      fetchGmailAccessToken(oauth)
+        .then(() => {
+          console.log("[EventCraft Mail] Gmail OAuth2 HTTPS token verified (port 443 ready)");
+        })
+        .catch((err) => {
+          console.warn(`[EventCraft Mail] Gmail OAuth2 token warning: ${err.message}`);
+        });
+    }
+  }
+
   transporter.verify((error) => {
     if (error) {
-      console.error(`[EventCraft Mail] Error connecting to email server (${mode}/${host}):`, error.message);
+      console.warn(`[EventCraft Mail] SMTP transport note (${mode}/${host}): ${error.message}`);
     } else {
       console.log(`Email server is ready to send messages (${mode})`);
     }
@@ -219,6 +335,19 @@ async function sendEmail({ to, subject, text, html, attachments = [] }) {
     disableUrlAccess: true,
     ...(attachments.length > 0 ? { attachments } : {}),
   };
+
+  if (mode === "gmail-oauth2") {
+    const oauth = getOAuth2Credentials();
+    if (oauth.ready) {
+      try {
+        const restResult = await sendViaGmailHttpsApi(mailOptions, oauth);
+        console.log(`[EventCraft Mail] Sent (gmail-rest) id=${restResult.messageId || "ok"}`);
+        return restResult;
+      } catch (restErr) {
+        console.warn(`[EventCraft Mail] ${restErr?.message || "Gmail REST failed"}; trying SMTP fallback...`);
+      }
+    }
+  }
 
   try {
     const info = await transporter.sendMail(mailOptions);
@@ -310,6 +439,7 @@ module.exports = {
   buildConfirmationEmailContent,
   createEmailTransporter,
   escapeHtml,
+  fetchGmailAccessToken,
   formatReadableSchedule,
   getConfirmationEmailHtml,
   getOAuth2Credentials,
@@ -319,5 +449,6 @@ module.exports = {
   sanitizeHttpHref,
   sendEmail,
   sendRegistrationConfirmationEmail,
+  sendViaGmailHttpsApi,
   verifyEmailTransport,
 };
