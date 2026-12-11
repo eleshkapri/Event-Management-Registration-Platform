@@ -25,6 +25,11 @@ function sanitizeHttpHref(value) {
   return "";
 }
 
+function sanitizeEmailAddress(value) {
+  const clean = String(value || "").trim().toLowerCase();
+  return /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(clean) ? clean : "";
+}
+
 function formatReadableDate(dateStr) {
   const raw = String(dateStr || "").trim();
   if (!raw) return "Date TBA";
@@ -39,6 +44,27 @@ function formatReadableDate(dateStr) {
     year: "numeric",
     timeZone: "UTC",
   }).format(utcDate);
+}
+
+function formatTicketHeaderDateParts(dateStr) {
+  const raw = String(dateStr || "").trim();
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) {
+    return { compactDate: raw || "DATE TBA", weekdayUpper: "EVT" };
+  }
+  const utcDate = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  if (Number.isNaN(utcDate.getTime())) {
+    return { compactDate: raw, weekdayUpper: "EVT" };
+  }
+  const month = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" })
+    .format(utcDate)
+    .toUpperCase();
+  const day = String(utcDate.getUTCDate()).padStart(2, "0");
+  const year = utcDate.getUTCFullYear();
+  const weekdayUpper = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" })
+    .format(utcDate)
+    .toUpperCase();
+  return { compactDate: `${day}-${month}-${year}`, weekdayUpper };
 }
 
 function formatTime12h(hhmm) {
@@ -60,118 +86,79 @@ function formatReadableSchedule(dateStr, startTime, endTime) {
   return dateLabel;
 }
 
-function formatEventModeBadge(mode) {
-  if (mode === "online") return "Online Event";
-  if (mode === "hybrid") return "Hybrid Event";
-  return "In-Person Event";
+function formatBookedTimestamp(dateInput = new Date()) {
+  const dt = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(dt.getTime())) return "Confirmed";
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  }).format(dt);
 }
 
-function emailLayout({
-  title,
-  preheader,
-  eyebrow,
-  heading,
-  subheading,
-  badgeText,
-  content,
-  footer,
+function formatEventModeLabel(mode) {
+  if (mode === "online") return "ONLINE";
+  if (mode === "hybrid") return "HYBRID";
+  return "IN-PERSON";
+}
+
+function buildEventReservationJsonLd({
+  event,
+  registrationId,
+  participantName,
+  ticketName,
+  locationText,
+  safeTicketUrl,
+  organizerName,
 }) {
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="x-apple-disable-message-reformatting" />
-    <meta name="color-scheme" content="light only" />
-    <title>${escapeHtml(title)}</title>
-  </head>
-  <body style="margin:0; padding:0; background-color:#F4F4F7; color:#1D1916; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing:antialiased;">
-    <div style="display:none; max-height:0; overflow:hidden; opacity:0; mso-hide:all;">
-      ${escapeHtml(preheader || title)}
-    </div>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F4F4F7;">
-      <tr>
-        <td align="center" style="padding:36px 14px;">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;">
-            <tr>
-              <td style="padding:0 6px 16px;">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-                  <tr>
-                    <td style="vertical-align:middle;">
-                      <span style="display:inline-block; width:28px; height:28px; margin-right:9px; border-radius:8px; background-color:#D64218; color:#FFFFFF; font-size:15px; font-weight:800; line-height:28px; text-align:center; vertical-align:middle;">E</span>
-                      <span style="font-size:14px; font-weight:800; letter-spacing:0.05em; text-transform:uppercase; color:#221D19; vertical-align:middle;">${BRAND_NAME}</span>
-                    </td>
-                    <td align="right" style="vertical-align:middle;">
-                      <span style="display:inline-block; padding:5px 11px; border-radius:999px; background-color:#ECFDF5; border:1px solid #BBF7D0; color:#15803D; font-size:11px; font-weight:700; letter-spacing:0.04em; text-transform:uppercase;">
-                        ${escapeHtml(badgeText || "Verified Pass")}
-                      </span>
-                    </td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-            <tr>
-              <td style="overflow:hidden; border-radius:18px; background-color:#FFFFFF; border:1px solid #E2E0D8; box-shadow:0 12px 32px rgba(29, 25, 22, 0.08);">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-                  <tr>
-                    <td style="padding:30px 28px 26px; background-color:#D64218; background:linear-gradient(135deg, #D64218 0%, #B83510 56%, #0F766E 100%); color:#FFFFFF;">
-                      <p style="margin:0 0 8px; font-size:11px; font-weight:700; letter-spacing:1.3px; text-transform:uppercase; color:#FFE4DA;">
-                        ${escapeHtml(eyebrow)}
-                      </p>
-                      <h1 style="margin:0 0 10px; font-size:25px; line-height:32px; font-weight:800; letter-spacing:-0.02em; color:#FFFFFF;">
-                        ${escapeHtml(heading)}
-                      </h1>
-                      ${
-                        subheading
-                          ? `<p style="margin:0; font-size:13px; line-height:20px; color:#FFF2ED;">
-                               ${escapeHtml(subheading)}
-                             </p>`
-                          : ""
-                      }
-                    </td>
-                  </tr>
-                  ${content}
-                  <tr>
-                    <td style="padding:20px 28px; border-top:1px solid #ECEAE2; background-color:#FAF9F5;">
-                      <p style="margin:0 0 4px; font-size:13px; font-weight:700; color:#221D19;">
-                        ${BRAND_NAME} Registration Desk
-                      </p>
-                      <p style="margin:0; font-size:12px; line-height:18px; color:#6E675E;">
-                        ${escapeHtml(footer)}
-                      </p>
-                    </td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-            <tr>
-              <td align="center" style="padding:18px 14px 0; font-size:12px; line-height:18px; color:#827A70;">
-                &copy; ${CURRENT_YEAR} ${BRAND_NAME}. Digital entry passes delivered securely via encrypted OAuth2 mail transport.
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
-}
+  const datePart = /^\d{4}-\d{2}-\d{2}$/.test(String(event?.date || "").trim())
+    ? String(event.date).trim()
+    : "";
+  if (!datePart) return "";
+  const timePart = /^\d{2}:\d{2}$/.test(String(event?.startTime || "").trim())
+    ? String(event.startTime).trim()
+    : "09:00";
 
-function detailRow(label, value, { bordered = true, href = "" } = {}) {
-  const border = bordered ? " border-top:1px solid #ECEAE2;" : "";
-  const safeHref = href ? sanitizeHttpHref(href) : "";
-  const formattedValue = safeHref
-    ? `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer" style="color:#0F766E; text-decoration:underline; word-break:break-all;">${escapeHtml(value)}</a>`
-    : escapeHtml(value);
+  const payload = {
+    "@context": "http://schema.org",
+    "@type": "EventReservation",
+    reservationNumber: String(registrationId || ""),
+    reservationStatus: "http://schema.org/Confirmed",
+    underName: {
+      "@type": "Person",
+      name: String(participantName || "Attendee"),
+    },
+    reservationFor: {
+      "@type": "Event",
+      name: String(event?.name || "EventCraft Pass"),
+      startDate: `${datePart}T${timePart}:00`,
+      location: {
+        "@type": "Place",
+        name: String(locationText || "Event Venue"),
+        address: String(locationText || "Event Venue"),
+      },
+      organizer: {
+        "@type": "Organization",
+        name: String(organizerName || BRAND_NAME),
+      },
+    },
+    reservedTicket: {
+      "@type": "Ticket",
+      name: String(ticketName || "General Admission"),
+      ...(safeTicketUrl ? { url: safeTicketUrl } : {}),
+    },
+  };
 
-  return `<tr>
-    <td style="padding:11px 12px 11px 0;${border} font-size:13px; line-height:19px; color:#625C55; white-space:nowrap; vertical-align:top;">
-      ${escapeHtml(label)}
-    </td>
-    <td align="right" style="padding:11px 0;${border} font-size:13px; line-height:19px; font-weight:700; color:#1D1916; word-break:break-word; vertical-align:top;">
-      ${formattedValue}
-    </td>
-  </tr>`;
+  const safeJson = JSON.stringify(payload)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026");
+
+  return `<script type="application/ld+json">${safeJson}</script>`;
 }
 
 function buildConfirmationEmailContent({
@@ -182,12 +169,17 @@ function buildConfirmationEmailContent({
   ticketUrl,
   eventUrl,
   hasQrAttachment = false,
+  registeredAt,
 }) {
   const recipientName = participantName || "Attendee";
   const eventName = event?.name || "EventCraft Pass";
-  const ticketName = `${ticketCategoryName || "General Admission"} (Free)`;
+  const categoryLabel = String(event?.category || "Featured Event").trim();
+  const ticketCategory = ticketCategoryName || "General Admission";
+  const ticketName = `${ticketCategory} (Free)`;
   const scheduleDisplay = formatReadableSchedule(event?.date, event?.startTime, event?.endTime);
-  const modeBadge = formatEventModeBadge(event?.mode);
+  const headerStartTime = formatTime12h(event?.startTime) || "09:00 AM";
+  const { compactDate, weekdayUpper } = formatTicketHeaderDateParts(event?.date);
+  const modeLabel = formatEventModeLabel(event?.mode);
   const safeMeetingLink =
     event?.mode === "online" || event?.mode === "hybrid"
       ? sanitizeHttpHref(event?.meetingLink)
@@ -199,140 +191,272 @@ function buildConfirmationEmailContent({
   const safeTicketUrl = sanitizeHttpHref(ticketUrl);
   const safeEventUrl = sanitizeHttpHref(eventUrl);
   const organizerName = event?.organizerDetails || "EventCraft Organizer";
-  const supportEmail = event?.contactEmail || "";
+  const safeSupportEmail = sanitizeEmailAddress(event?.contactEmail) || "support@eventcraft.in";
+  const bookedOnDisplay = formatBookedTimestamp(registeredAt);
+  const venueHeadline =
+    event?.mode === "online" ? `${organizerName} — Virtual Hall` : `${locationText}`;
 
-  const html = emailLayout({
-    title: `Registration Confirmed: ${eventName}`,
-    preheader: `Confirmed free pass ${registrationId} for ${eventName} (${scheduleDisplay}).`,
-    eyebrow: "Confirmed Free Entry Pass",
-    heading: `You're registered for ${eventName}`,
-    subheading: `${scheduleDisplay}  •  ${modeBadge}`,
-    badgeText: "Seat Confirmed",
-    content: `
+  const schemaScript = buildEventReservationJsonLd({
+    event,
+    registrationId,
+    participantName: recipientName,
+    ticketName,
+    locationText,
+    safeTicketUrl,
+    organizerName,
+  });
+
+  const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <meta name="color-scheme" content="light only" />
+    <title>${escapeHtml(`Registration Confirmed: ${eventName}`)}</title>
+    ${schemaScript}
+  </head>
+  <body style="margin:0; padding:0; background-color:#F4F5F7; color:#1F2937; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing:antialiased;">
+    <div style="display:none; max-height:0; overflow:hidden; opacity:0; mso-hide:all;">
+      ${escapeHtml(`Ticket Confirmed (${registrationId}) for ${eventName} — ${scheduleDisplay}.`)}
+    </div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F4F5F7;">
       <tr>
-        <td style="padding:26px 28px 10px;">
-          <p style="margin:0 0 8px; font-size:17px; line-height:24px; font-weight:700; color:#1D1916;">
-            Hello ${escapeHtml(recipientName)},
-          </p>
-          <p style="margin:0; font-size:14px; line-height:22px; color:#5A534C;">
-            Your complimentary seat has been confirmed. Present your Registration ID or scan the QR entry pass below at check-in.
-          </p>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:14px 28px 18px;">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #E2E0D8; border-radius:14px; background-color:#FAF9F5; overflow:hidden;">
+        <td align="center" style="padding:24px 12px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:620px; background-color:#FFFFFF; border:1px solid #E5E7EB; border-radius:10px; overflow:hidden;">
             <tr>
-              <td style="padding:16px 20px; border-bottom:1.5px dashed #D6D2C6; background-color:#FFFFFF;">
+              <td style="padding:22px 24px 18px; background-color:#FFFFFF;">
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                   <tr>
-                    <td style="vertical-align:middle;">
-                      <p style="margin:0 0 4px; font-size:11px; font-weight:700; color:#625C55; text-transform:uppercase; letter-spacing:0.9px;">
-                        Registration ID
-                      </p>
-                      <p style="margin:0; font-family:Consolas, 'Courier New', monospace; font-size:21px; line-height:26px; font-weight:800; letter-spacing:0.03em; color:#0F766E;">
-                        ${escapeHtml(registrationId)}
-                      </p>
+                    <td width="110" style="font-size:1px; line-height:1px;">&nbsp;</td>
+                    <td align="center" style="vertical-align:middle;">
+                      <div style="font-size:32px; line-height:34px; font-weight:900; letter-spacing:0.06em; color:#E5A800; font-family:Arial, Helvetica, sans-serif;">
+                        EVENT<span style="color:#1F2937;">CRAFT</span>
+                      </div>
+                      <div style="margin-top:3px; font-size:9px; font-weight:800; letter-spacing:0.18em; text-transform:uppercase; color:#1F2937;">
+                        CURATED EVENT EXPERIENCE
+                      </div>
                     </td>
-                    <td align="right" style="vertical-align:middle;">
-                      <span style="display:inline-block; padding:6px 12px; border-radius:999px; background-color:#FFF0EA; color:#B83510; font-size:11px; font-weight:700; letter-spacing:0.04em; text-transform:uppercase;">
-                        Free Pass
-                      </span>
+                    <td width="110" align="right" style="vertical-align:middle;">
+                      ${
+                        hasQrAttachment
+                          ? `<div style="display:inline-block; padding:5px; border:1px solid #D1D5DB; border-radius:6px; background-color:#FFFFFF; text-align:center;">
+                               <img src="cid:eventcraft-ticket-qr" alt="Ticket QR Code" width="84" height="84" style="display:block; margin:0 auto;" />
+                               <span style="display:block; margin-top:3px; font-size:8px; font-weight:700; letter-spacing:0.05em; color:#4B5563;">SCAN PASS</span>
+                             </div>`
+                          : `<div style="display:inline-block; padding:8px 10px; border:1px solid #BBF7D0; border-radius:6px; background-color:#ECFDF5; color:#15803D; font-size:10px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase;">
+                               CONFIRMED
+                             </div>`
+                      }
                     </td>
                   </tr>
                 </table>
               </td>
             </tr>
             <tr>
-              <td style="padding:6px 20px 8px;">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-                  ${detailRow("Attendee", recipientName, { bordered: false })}
-                  ${detailRow("Ticket Tier", ticketName)}
-                  ${detailRow("Schedule", scheduleDisplay)}
-                  ${detailRow("Venue / Access", locationText, { href: safeMeetingLink })}
-                  ${detailRow("Host Organizer", organizerName)}
-                  ${supportEmail ? detailRow("Support Email", supportEmail) : ""}
+              <td align="center" style="background-color:#E5B200; padding:10px 20px;">
+                <span style="font-size:15px; line-height:20px; font-weight:800; letter-spacing:0.05em; text-transform:uppercase; color:#111827;">
+                  THANK YOU FOR CHOOSING ${BRAND_NAME.toUpperCase()}
+                </span>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 24px 12px; background-color:#FFFFFF;">
+                <p style="margin:0 0 6px; font-size:16px; line-height:22px; font-weight:800; color:#111827;">
+                  Dear ${escapeHtml(recipientName)},
+                </p>
+                <p style="margin:0; font-size:13.5px; line-height:20px; color:#4B5563;">
+                  Your seat has been successfully booked through <strong style="color:#0284C7;">DIGITAL REGISTRATION</strong>.
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 24px 20px; background-color:#FFFFFF;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1.5px solid #C5D5E6; border-radius:12px; background-color:#FFFFFF;">
+                  <tr>
+                    <td align="center" style="padding:12px 18px; border-bottom:1px dashed #CBD5E1; background-color:#F8FAFC;">
+                      <span style="font-size:13.5px; line-height:18px; font-weight:700; color:#1F2937;">
+                        ${escapeHtml(venueHeadline)}
+                      </span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:14px 18px; border-bottom:1px solid #E5E7EB; background-color:#FFFFFF;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                        <tr>
+                          <td style="vertical-align:middle; padding-right:12px;">
+                            <p style="margin:0 0 3px; font-size:10.5px; line-height:14px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#6B7280;">
+                              ${escapeHtml(`${categoryLabel} • ${modeLabel}`)}
+                            </p>
+                            <p style="margin:0; font-size:16px; line-height:22px; font-weight:800; text-transform:uppercase; color:#111827;">
+                              ${escapeHtml(eventName)}
+                            </p>
+                          </td>
+                          <td align="right" style="vertical-align:middle; white-space:nowrap;">
+                            <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                              <tr>
+                                <td align="right" style="vertical-align:middle; padding-right:8px;">
+                                  <div style="font-size:12px; line-height:16px; font-weight:800; color:#111827;">
+                                    ${escapeHtml(headerStartTime)}
+                                  </div>
+                                  <div style="font-size:11px; line-height:15px; font-weight:700; color:#4B5563;">
+                                    ${escapeHtml(compactDate)}
+                                  </div>
+                                </td>
+                                <td style="vertical-align:middle; border-left:2px solid #374151; padding-left:8px; font-size:13px; line-height:18px; font-weight:800; color:#111827;">
+                                  ${escapeHtml(weekdayUpper)}
+                                </td>
+                              </tr>
+                            </table>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td align="center" style="padding:9px 18px; border-bottom:1px solid #E5E7EB; background-color:#F3F4F6;">
+                      <span style="font-size:12.5px; font-weight:800; letter-spacing:0.08em; text-transform:uppercase; color:#374151;">
+                        TICKET PASS SUMMARY
+                      </span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding:14px 18px; background-color:#FAFAFA; border-bottom:1px dashed #CBD5E1;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                        <tr>
+                          <td style="padding:4px 0 10px; vertical-align:top;">
+                            <div style="font-size:13.5px; font-weight:800; color:#1F2937;">
+                              1 Pass
+                            </div>
+                            <div style="margin-top:2px; font-size:12px; color:#4B5563;">
+                              ${escapeHtml(`${ticketName} • ${organizerName}`)}
+                            </div>
+                          </td>
+                          <td align="right" style="padding:4px 0 10px; vertical-align:top; font-size:13.5px; font-weight:700; color:#1F2937; white-space:nowrap;">
+                            &#8377; 0.00
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style="padding:8px 0; border-top:1px solid #E5E7EB; font-size:13px; color:#4B5563;">
+                            Platform Booking Fee (Complimentary)
+                          </td>
+                          <td align="right" style="padding:8px 0; border-top:1px solid #E5E7EB; font-size:13px; font-weight:700; color:#1F2937; white-space:nowrap;">
+                            &#8377; 0.00
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style="padding:12px 0 10px; border-top:1px solid #D1D5DB; vertical-align:middle;">
+                            <div style="font-size:14px; font-weight:800; color:#111827;">
+                              Total
+                            </div>
+                            <div style="margin-top:2px; font-size:12.5px; font-weight:800; color:#374151;">
+                              (Registration Id : ${escapeHtml(registrationId)})
+                            </div>
+                          </td>
+                          <td align="right" style="padding:12px 0 10px; border-top:1px solid #D1D5DB; vertical-align:middle; font-size:18px; font-weight:900; color:#0F766E; white-space:nowrap;">
+                            FREE PASS
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style="padding:12px 0 4px; border-top:1px solid #E5E7EB; font-size:13px; font-weight:700; color:#374151; vertical-align:middle;">
+                            Entry Pass Reference
+                          </td>
+                          <td align="right" style="padding:12px 0 4px; border-top:1px solid #E5E7EB; font-family:Consolas, 'Courier New', monospace; font-size:15px; font-weight:800; color:#111827; vertical-align:middle;">
+                            ${escapeHtml(registrationId)}
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td align="center" style="padding:14px 18px; background-color:#FFFFFF;">
+                      ${
+                        safeTicketUrl
+                          ? `<a href="${escapeHtml(safeTicketUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block; background-color:#D64218; color:#FFFFFF; text-decoration:none; font-size:13px; font-weight:700; padding:10px 18px; border-radius:6px; margin:3px;">
+                               Open Digital Ticket
+                             </a>`
+                          : ""
+                      }
+                      ${
+                        safeEventUrl
+                          ? `<a href="${escapeHtml(safeEventUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block; background-color:#FFFFFF; color:#111827; border:1px solid #D1D5DB; text-decoration:none; font-size:13px; font-weight:700; padding:10px 18px; border-radius:6px; margin:3px;">
+                               Visit Event Website
+                             </a>`
+                          : ""
+                      }
+                    </td>
+                  </tr>
                 </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:4px 24px 14px; font-size:12.5px; line-height:20px; color:#374151;">
+                <div><strong>Registration Id :</strong> <span class="mono">${escapeHtml(registrationId)}</span></div>
+                <div><strong>Booking Date &amp; Time :</strong> ${escapeHtml(bookedOnDisplay)}</div>
+                <div><strong>Event Schedule :</strong> ${escapeHtml(scheduleDisplay)}</div>
+                <div><strong>Venue / Access :</strong> ${
+                  safeMeetingLink
+                    ? `<a href="${escapeHtml(safeMeetingLink)}" target="_blank" rel="noopener noreferrer" style="color:#0F766E; text-decoration:underline; word-break:break-all;">${escapeHtml(locationText)}</a>`
+                    : escapeHtml(locationText)
+                }</div>
+                <div><strong>Pass Type :</strong> COMPLIMENTARY PASS (&#8377; 0.00)</div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:4px 24px 18px; font-size:11.5px; line-height:18px; color:#4B5563;">
+                <p style="margin:0 0 6px; font-size:12px; font-weight:800; color:#111827; text-transform:uppercase; letter-spacing:0.04em;">
+                  IMPORTANT NOTES
+                </p>
+                <p style="margin:0 0 6px;">
+                  Present your Registration ID (<strong>${escapeHtml(registrationId)}</strong>) or QR pass at gate check-in. Check-in opens 30 minutes prior to start time.
+                </p>
+                <p style="margin:0 0 6px;">
+                  Student and VIP pass holders may be requested to present a valid college or photo ID at the registration desk.
+                </p>
+                <p style="margin:0 0 10px;">
+                  Organizers reserve the right of admission and seat verification for registered attendees.
+                </p>
+                <ul style="margin:0; padding-left:18px; color:#374151;">
+                  <li><strong>IN-PERSON:</strong> Present QR or Registration ID at the venue gate desk.</li>
+                  <li><strong>ONLINE:</strong> Open the verified event access link 10 minutes before session start.</li>
+                  <li><strong>FREE PASS:</strong> Complimentary seat reserved directly for ${escapeHtml(recipientName)}.</li>
+                </ul>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:14px 24px 22px; border-top:1px solid #E5E7EB; background-color:#FAFAFA; font-size:13px; color:#111827;">
+                <strong>For queries, write to </strong>
+                <a href="${escapeHtml(`mailto:${safeSupportEmail}`)}" style="color:#0284C7; font-weight:700; text-decoration:underline;">
+                  ${escapeHtml(safeSupportEmail)}
+                </a>
+                <p style="margin:8px 0 0; font-size:11px; color:#6B7280;">
+                  &copy; ${CURRENT_YEAR} ${BRAND_NAME}. Sent securely via Gmail OAuth2 transport.
+                </p>
               </td>
             </tr>
           </table>
         </td>
       </tr>
-      ${
-        hasQrAttachment
-          ? `<tr>
-               <td style="padding:0 28px 20px;">
-                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #E2E0D8; border-radius:14px; background-color:#FAF9F5;">
-                   <tr>
-                     <td align="center" style="padding:20px 16px;">
-                       <div style="display:inline-block; padding:12px; background-color:#FFFFFF; border:1px solid #E2E0D8; border-radius:12px; margin-bottom:10px;">
-                         <img src="cid:eventcraft-ticket-qr" alt="Event Entry QR Code" width="176" height="176" style="display:block; margin:0 auto; border-radius:6px;" />
-                       </div>
-                       <p style="margin:0 0 3px; font-size:13px; line-height:19px; font-weight:700; color:#1D1916;">
-                         Instant Check-In QR Pass
-                       </p>
-                       <p style="margin:0; font-size:12px; line-height:18px; color:#625C55;">
-                         Scan this QR code at the venue entrance to verify your live pass
-                       </p>
-                     </td>
-                   </tr>
-                 </table>
-               </td>
-             </tr>`
-          : ""
-      }
-      ${
-        safeTicketUrl || safeEventUrl
-          ? `<tr>
-               <td align="center" style="padding:0 28px 20px;">
-                 ${
-                   safeTicketUrl
-                     ? `<a href="${escapeHtml(safeTicketUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block; background-color:#D64218; color:#FFFFFF; text-decoration:none; font-size:13px; font-weight:700; padding:12px 22px; border-radius:10px; margin:4px;">
-                          Open Digital Ticket
-                        </a>`
-                     : ""
-                 }
-                 ${
-                   safeEventUrl
-                     ? `<a href="${escapeHtml(safeEventUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block; background-color:#FFFFFF; color:#1D1916; border:1px solid #D6D3C9; text-decoration:none; font-size:13px; font-weight:700; padding:12px 22px; border-radius:10px; margin:4px;">
-                          Visit Event Website
-                        </a>`
-                     : ""
-                 }
-               </td>
-             </tr>`
-          : ""
-      }
-      <tr>
-        <td style="padding:0 28px 24px;">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-radius:12px; background-color:#F0FDFA; border:1px solid #CCFBF1;">
-            <tr>
-              <td style="padding:14px 18px; font-size:12px; line-height:19px; color:#115E59;">
-                <strong style="display:block; margin-bottom:4px; font-size:12px; color:#0F766E;">Quick Arrival Checklist</strong>
-                &bull; Save your Registration ID (<strong>${escapeHtml(registrationId)}</strong>) or bookmark your digital pass.<br />
-                &bull; Arrive 15 minutes early for QR badge scanning${event?.mode === "online" ? " or test your browser before joining online" : " with valid photo ID if requested"}.
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>`,
-    footer: `You received this confirmation pass because ${registrationId} was registered for ${eventName}.`,
-  });
+    </table>
+  </body>
+</html>`;
 
   const text = [
+    `THANK YOU FOR CHOOSING ${BRAND_NAME.toUpperCase()}`,
+    `Dear ${recipientName},`,
     `Registration Confirmed: ${eventName}`,
-    `Attendee: ${recipientName}`,
-    `Registration ID: ${registrationId}`,
+    `Registration Id: ${registrationId}`,
     `Ticket Category: ${ticketName}`,
-    `Date & Time: ${scheduleDisplay}`,
-    `Location / Access: ${locationText}`,
-    ...(supportEmail ? [`Organizer Support: ${supportEmail}`] : []),
-    ...(safeTicketUrl ? [`Digital Ticket Pass: ${safeTicketUrl}`] : []),
-    ...(safeEventUrl ? [`Event Website: ${safeEventUrl}`] : []),
+    `Event Schedule: ${scheduleDisplay}`,
+    `Venue / Access: ${locationText}`,
+    `Booking Date & Time: ${bookedOnDisplay}`,
+    `Organizer Support: ${safeSupportEmail}`,
+    ...(safeTicketUrl ? [`Open Digital Ticket: ${safeTicketUrl}`] : []),
+    ...(safeEventUrl ? [`Visit Event Website: ${safeEventUrl}`] : []),
   ].join("\n");
 
   return {
-    subject: `Registration Confirmed: ${eventName} (${registrationId})`,
+    subject: `Ticket Booking Confirmation: ${eventName} (${registrationId})`,
     html,
     text,
   };

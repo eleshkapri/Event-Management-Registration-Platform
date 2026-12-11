@@ -206,7 +206,8 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
     assert.ok(emailContent.html.includes("&lt;2027&gt;"));
     assert.ok(emailContent.html.includes("Open Digital Ticket"));
     assert.ok(emailContent.html.includes("cid:eventcraft-ticket-qr"));
-    assert.ok(emailContent.html.includes("Quick Arrival Checklist"));
+    assert.ok(emailContent.html.includes("TICKET PASS SUMMARY"));
+    assert.ok(emailContent.html.includes("IMPORTANT NOTES"));
     assert.ok(!emailContent.html.includes("javascript:alert"));
     const directHtml = getConfirmationEmailHtml({
       participantName: "Aarav",
