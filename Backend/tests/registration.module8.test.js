@@ -7,8 +7,10 @@ const Event = require("../src/models/event.model");
 const Registration = require("../src/models/registration.model");
 const {
   buildConfirmationEmailContent,
+  createEmailTransporter,
   escapeHtml,
   formatReadableSchedule,
+  getOAuth2Credentials,
   normalizeSmtpPassword,
   resolveSenderAddress,
   sanitizeHttpHref,
@@ -114,13 +116,50 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
     assert.equal(sanitizeHttpHref("http://localhost:5173/ticket/EVT-2027-8F4A2C"), "http://localhost:5173/ticket/EVT-2027-8F4A2C");
 
     const prevFrom = process.env.EMAIL_FROM;
-    process.env.EMAIL_FROM = '"EventCraft" <annamae58@ethereal.email>';
-    assert.equal(
-      resolveSenderAddress({ host: "smtp.gmail.com", user: "owner@gmail.com" }),
-      '"EventCraft" <owner@gmail.com>'
-    );
-    if (prevFrom === undefined) delete process.env.EMAIL_FROM;
-    else process.env.EMAIL_FROM = prevFrom;
+    const prevTransport = process.env.EMAIL_TRANSPORT;
+    const prevOAuthKeys = {
+      EMAIL_USER: process.env.EMAIL_USER,
+      CLIENT_ID: process.env.CLIENT_ID,
+      CLIENT_SECRET: process.env.CLIENT_SECRET,
+      REFRESH_TOKEN: process.env.REFRESH_TOKEN,
+    };
+
+    try {
+      process.env.EMAIL_FROM = '"EventCraft" <annamae58@ethereal.email>';
+      assert.equal(
+        resolveSenderAddress({ mode: "smtp", host: "smtp.gmail.com", user: "owner@gmail.com" }),
+        '"EventCraft" <owner@gmail.com>'
+      );
+      assert.equal(
+        resolveSenderAddress({ mode: "gmail-oauth2", host: "gmail", user: "oauth@gmail.com" }),
+        '"EventCraft" <oauth@gmail.com>'
+      );
+
+      delete process.env.EMAIL_TRANSPORT;
+      process.env.EMAIL_USER = "sender@gmail.com";
+      process.env.CLIENT_ID = "client-id-123";
+      process.env.CLIENT_SECRET = "client-secret-456";
+      process.env.REFRESH_TOKEN = "refresh-token-789";
+
+      const oauthCreds = getOAuth2Credentials();
+      assert.equal(oauthCreds.ready, true);
+      assert.equal(oauthCreds.user, "sender@gmail.com");
+
+      const selected = createEmailTransporter();
+      assert.equal(selected.mode, "gmail-oauth2");
+      assert.equal(selected.user, "sender@gmail.com");
+      assert.equal(selected.transporter.options.service, "gmail");
+      assert.equal(selected.transporter.options.auth.type, "OAuth2");
+    } finally {
+      if (prevFrom === undefined) delete process.env.EMAIL_FROM;
+      else process.env.EMAIL_FROM = prevFrom;
+      if (prevTransport === undefined) delete process.env.EMAIL_TRANSPORT;
+      else process.env.EMAIL_TRANSPORT = prevTransport;
+      for (const [k, v] of Object.entries(prevOAuthKeys)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
 
     const emailContent = buildConfirmationEmailContent({
       participantName: "<b>Aarav</b>",
