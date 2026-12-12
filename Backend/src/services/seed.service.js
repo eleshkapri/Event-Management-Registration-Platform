@@ -285,6 +285,118 @@ async function ensureCloudApiForumSeeded(orgId) {
   return forum;
 }
 
+async function ensureObservabilityUpcomingSeeded(orgId) {
+  const existing = await Event.exists({
+    organizationId: orgId,
+    slug: "observability-devops-summit-2027",
+  });
+  if (existing) return null;
+
+  const upcomingSummit = await Event.create({
+    organizationId: orgId,
+    slug: "observability-devops-summit-2027",
+    name: "Systems Observability & DevOps Summit 2027",
+    description:
+      "Upcoming engineering summit exploring distributed tracing, production incident response, and automated rollout safety. Ticket registrations open soon.",
+    category: "Summit",
+    date: "2027-05-18",
+    startTime: "10:00",
+    endTime: "16:30",
+    mode: "offline",
+    venue: "T-Hub Phase 2, Raidurgam, Hyderabad",
+    meetingLink: "",
+    organizerDetails: "Northstar Engineering Forum — Hyderabad Chapter",
+    contactEmail: "devops@northstarforum.in",
+    contactPhone: "+91 98450 61209",
+    bannerUrl: "/images/hero-auditorium.jpg",
+    status: "published",
+    registrationStartDate: "2027-03-15T09:00",
+    registrationEndDate: "2027-05-17T23:59",
+    maxCapacity: 120,
+    claimedCount: 0,
+    landingPageConfig: {
+      templateId: "editorial-warm",
+      themeColorId: "ocean",
+      fontId: "jakarta",
+      heroHeadline: "Systems Observability & DevOps Summit 2027",
+      heroSubheadline:
+        "Join 120 platform and site reliability engineers in Hyderabad this May. Free ticket registration opens March 15, 2027.",
+      highlights: [
+        "Registrations open Mar 15, 2027 (Coming Soon)",
+        "Deep dives into OpenTelemetry & incident postmortems",
+        "120 complimentary seats across 2 tiers",
+      ],
+      sections: [
+        {
+          id: "sec_obs_about",
+          type: "about",
+          title: "About the Summit",
+          enabled: true,
+          data: {
+            summary:
+              "Designed for backend and reliability teams building predictable systems, structured telemetry, and fast rollback pipelines.",
+            callouts: [
+              "Registration opens March 15, 2027 at 9:00 AM",
+              "Real-world outage simulation workshops",
+              "Zero entry fee with transparent seat limits",
+            ],
+          },
+        },
+        {
+          id: "sec_obs_venue",
+          type: "venue",
+          title: "Venue Details",
+          enabled: true,
+          data: {
+            venueName: "T-Hub Phase 2 Main Auditorium",
+            address: "1/C, 83/1, Raidurgam Panmaktha, Hyderabad 500081",
+            instructions: "Registration passes open on March 15, 2027.",
+          },
+        },
+        {
+          id: "sec_obs_contact",
+          type: "contact",
+          title: "Contact Information",
+          enabled: true,
+          data: {
+            organizer: "Northstar Engineering Forum — Hyderabad",
+            email: "devops@northstarforum.in",
+            phone: "+91 98450 61209",
+            hours: "Mon–Sat, 10:00 AM – 6:30 PM IST",
+          },
+        },
+      ],
+    },
+    formFields: [
+      { id: "fld_obs_name", label: "Full Name", type: "short_text", required: true, placeholder: "Your full name", options: [] },
+      { id: "fld_obs_email", label: "Email Address", type: "email", required: true, placeholder: "you@domain.com", options: [] },
+      { id: "fld_obs_phone", label: "Phone Number", type: "phone", required: true, placeholder: "+91 98450 61209", options: [] },
+      { id: "fld_obs_org", label: "Organization / University", type: "short_text", required: true, placeholder: "Company or campus name", options: [] },
+    ],
+  });
+
+  await TicketCategory.insertMany([
+    {
+      eventId: upcomingSummit._id,
+      name: "Early Access Pass",
+      description: "Full summit track access once tickets go live.",
+      quantity: 80,
+      registeredCount: 0,
+      order: 0,
+    },
+    {
+      eventId: upcomingSummit._id,
+      name: "Student Pass",
+      description: "Reserved seats for college students (opens Mar 15, 2027).",
+      quantity: 40,
+      registeredCount: 0,
+      order: 1,
+    },
+  ]);
+
+  return upcomingSummit;
+}
+
 async function seedNorthstarPortfolio(orgId) {
   const existingEvents = await Event.countDocuments({ organizationId: orgId });
   if (existingEvents > 0) {
@@ -333,6 +445,7 @@ async function seedNorthstarPortfolio(orgId) {
       await existingBootcamp.save();
     }
     await ensureCloudApiForumSeeded(orgId);
+    await ensureObservabilityUpcomingSeeded(orgId);
     return;
   }
 
@@ -546,6 +659,7 @@ async function seedNorthstarPortfolio(orgId) {
   ]);
 
   await ensureCloudApiForumSeeded(orgId);
+  await ensureObservabilityUpcomingSeeded(orgId);
 }
 
 async function seedPlatformAdmin() {

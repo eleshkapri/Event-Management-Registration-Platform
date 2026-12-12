@@ -78,7 +78,7 @@ async function listPublicEventsController(req, res) {
         !isDatePast &&
         !availability.notYetOpen &&
         !availability.windowExpired;
-      const isUpcoming = ev.status === "published" && !isDatePast && !availability.windowExpired;
+      const isUpcoming = ev.status === "published" && !isDatePast && availability.notYetOpen;
 
       return {
         id: String(ev._id),
@@ -95,6 +95,8 @@ async function listPublicEventsController(req, res) {
         bannerUrl: ev.bannerUrl,
         logoUrl: ev.logoUrl,
         status: ev.status,
+        registrationStartDate: ev.registrationStartDate || "",
+        registrationEndDate: ev.registrationEndDate || "",
         maxCapacity: availability.maxCapacity,
         claimedSeats: availability.totalClaimed,
         remainingSeats: availability.remainingSeats,

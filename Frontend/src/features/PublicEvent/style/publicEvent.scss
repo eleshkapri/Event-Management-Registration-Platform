@@ -40,9 +40,10 @@
   position: sticky;
   top: 0;
   z-index: 40;
-  background: var(--bg-nav);
+  background: var(--bg-surface);
   transform: translateZ(0);
   border-bottom: 1px solid var(--border-default);
+  box-shadow: var(--shadow-xs);
   padding: 0.75rem clamp(1rem, 3vw, 2.5rem);
   display: flex;
   justify-content: space-between;
@@ -880,7 +881,28 @@
     position: absolute;
     top: 0.75rem;
     right: 0.75rem;
-    box-shadow: var(--shadow-sm);
+    box-shadow: var(--shadow-md);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+
+    &.badge--published {
+      background: #ecfdf5;
+      color: #15803d;
+    }
+
+    &.badge--draft {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    &.badge--teal {
+      background: #f0fdfa;
+      color: #0f766e;
+    }
+
+    &.badge--neutral {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
   }
 
   &__body {

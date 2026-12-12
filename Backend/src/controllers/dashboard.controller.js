@@ -1,6 +1,7 @@
 const Event = require("../models/event.model");
 const Registration = require("../models/registration.model");
 const TicketCategory = require("../models/ticketCategory.model");
+const { evaluateRegistrationAvailability } = require("../services/ticket.service");
 
 async function getDashboardSummaryController(req, res) {
   try {
@@ -10,7 +11,7 @@ async function getDashboardSummaryController(req, res) {
     const [events, recentDocs] = await Promise.all([
       Event.find({ organizationId: orgId })
         .select(
-          "slug name category date startTime endTime mode venue bannerUrl status maxCapacity createdAt"
+          "slug name category date startTime endTime mode venue bannerUrl status maxCapacity registrationStartDate registrationEndDate createdAt"
         )
         .sort({ date: 1, createdAt: -1 })
         .lean(),
@@ -50,12 +51,17 @@ async function getDashboardSummaryController(req, res) {
 
     const serializedEvents = events.map((ev) => {
       const tiers = categoriesByEvent.get(String(ev._id)) || [];
+      const availability = evaluateRegistrationAvailability(ev, tiers);
       const claimedSeats = tiers.reduce((sum, t) => sum + (Number(t.registeredCount) || 0), 0);
-      const isUpcoming =
-        ev.date >= todayStr &&
-        ev.status !== "closed" &&
-        ev.status !== "cancelled" &&
-        ev.status !== "takedown";
+      const isDatePast = Boolean(ev.date && ev.date < todayStr);
+      const isPast =
+        isDatePast ||
+        ev.status === "closed" ||
+        ev.status === "cancelled" ||
+        ev.status === "takedown" ||
+        availability.windowExpired;
+      const isLive = ev.status === "published" && !isPast && !availability.notYetOpen;
+      const isUpcoming = !isPast && (ev.status === "draft" || availability.notYetOpen);
       return {
         id: String(ev._id),
         slug: ev.slug,
@@ -68,14 +74,18 @@ async function getDashboardSummaryController(req, res) {
         venue: ev.venue,
         bannerUrl: ev.bannerUrl,
         status: ev.status,
+        registrationStartDate: ev.registrationStartDate || "",
+        registrationEndDate: ev.registrationEndDate || "",
         maxCapacity: ev.maxCapacity,
         claimedSeats,
+        isLive,
         isUpcoming,
+        isPast,
         ticketCategories: tiers,
       };
     });
 
-    const activeEvents = serializedEvents.filter((ev) => ev.status === "published").length;
+    const activeEvents = serializedEvents.filter((ev) => ev.isLive).length;
 
     const recentRegistrations = recentDocs.map((reg) => ({
       id: String(reg._id),

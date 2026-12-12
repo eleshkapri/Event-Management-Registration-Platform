@@ -254,9 +254,20 @@ export default function PublicEventPage() {
             )}
 
             {event.status !== "cancelled" && !event.isOwnerDraftPreview && isClosed && (
-              <div className="public-lifecycle-banner public-lifecycle-banner--closed" role="status">
+              <div
+                className={`public-lifecycle-banner ${
+                  event.closedReason === "before_start"
+                    ? "public-lifecycle-banner--draft"
+                    : "public-lifecycle-banner--closed"
+                }`}
+                role="status"
+              >
                 <div>
-                  <strong>Registrations Unavailable</strong>
+                  <strong>
+                    {event.closedReason === "before_start"
+                      ? "Registrations Coming Soon"
+                      : "Registrations Unavailable"}
+                  </strong>
                   <span>{event.closedMessage || "Registrations are currently closed."}</span>
                 </div>
               </div>

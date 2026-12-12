@@ -170,7 +170,15 @@ const LandingPageRenderer = memo(function LandingPageRenderer({
 
           <div className="lp-hero__cta-row anim-enter" style={{ "--stagger": "320ms" }}>
             <button type="button" className="lp-cta-btn" onClick={handleRegisterCta}>
-              <span>Reserve Free Seat ({seatsRemaining} left)</span>
+              <span>
+                {!previewMode && event?.closedReason === "before_start"
+                  ? "Registrations Coming Soon"
+                  : !previewMode && event?.isRegistrationOpen === false
+                    ? event?.closedReason === "sold_out"
+                      ? "Sold Out (0 left)"
+                      : "Registrations Closed"
+                    : `Reserve Free Seat (${seatsRemaining} left)`}
+              </span>
               <ArrowRightIcon />
             </button>
 

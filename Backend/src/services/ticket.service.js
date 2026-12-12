@@ -57,7 +57,18 @@ function evaluateRegistrationAvailability(eventDoc, categories = [], now = new D
     }
   } else if (notYetOpen) {
     closedReason = "before_start";
-    closedMessage = "Registrations have not opened yet.";
+    const openDisplay = startDate
+      ? new Intl.DateTimeFormat("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        }).format(startDate)
+      : "";
+    closedMessage = openDisplay
+      ? `Ticket registrations are coming soon — opening on ${openDisplay}.`
+      : "Ticket registrations are coming soon and have not opened yet.";
   } else if (windowExpired) {
     closedReason = "ended";
     closedMessage = "The registration window has ended.";

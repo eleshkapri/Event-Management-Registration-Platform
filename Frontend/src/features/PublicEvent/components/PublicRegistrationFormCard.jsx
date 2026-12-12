@@ -99,9 +99,11 @@ const PublicRegistrationFormCard = memo(function PublicRegistrationFormCard({
             {isClosed
               ? event.status === "cancelled"
                 ? "Event Cancelled"
-                : eventRemaining <= 0
-                  ? "Sold Out"
-                  : "Registrations Closed"
+                : event.closedReason === "before_start"
+                  ? "Opening Soon"
+                  : eventRemaining <= 0
+                    ? "Sold Out"
+                    : "Registrations Closed"
               : `${eventRemaining} total seats left`}
           </span>
         </div>
@@ -114,7 +116,9 @@ const PublicRegistrationFormCard = memo(function PublicRegistrationFormCard({
               ? "This event has been cancelled"
               : event.isOwnerDraftPreview
                 ? "Publish this event to open public registrations"
-                : "Registration is currently closed"}
+                : event.closedReason === "before_start"
+                  ? "Ticket registrations are coming soon"
+                  : "Registration is currently closed"}
           </h3>
           <p>
             {event.closedMessage ||

@@ -11,20 +11,34 @@ import { useAuth } from "../../Auth/hooks/useAuth";
 import { listPublicEvents } from "../publicEvent.api";
 import "../style/publicEvent.scss";
 
-function DirectoryEventCard({ ev, idx, badgeMode }) {
+function formatRegistrationOpens(raw) {
+  if (!raw) return "";
+  const dt = new Date(raw);
+  if (Number.isNaN(dt.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(dt);
+}
+
+function DirectoryEventCard({ ev, idx }) {
   const remaining = Number(ev.remainingSeats ?? 0);
   const maxCap = Number(ev.maxCapacity ?? 0);
   const claimed = Number(ev.claimedSeats ?? 0);
   const fillPct = maxCap > 0 ? Math.min(100, Math.round((claimed / maxCap) * 100)) : 0;
+  const opensText = ev.isUpcoming ? formatRegistrationOpens(ev.registrationStartDate) : "";
 
   let statusLabel = "Live Now";
   let statusBadgeClass = "badge--published";
   if (ev.isPast) {
     statusLabel = ev.status === "closed" ? "Closed / Past" : "Ended";
     statusBadgeClass = "badge--neutral";
-  } else if (badgeMode === "upcoming" || !ev.isLive) {
-    statusLabel = ev.isLive ? "Upcoming • Open" : "Upcoming";
-    statusBadgeClass = "badge--teal";
+  } else if (ev.isUpcoming || !ev.isLive) {
+    statusLabel = "Coming Soon";
+    statusBadgeClass = "badge--draft";
   }
 
   return (
@@ -82,9 +96,13 @@ function DirectoryEventCard({ ev, idx, badgeMode }) {
               <TicketIcon size={13} aria-hidden="true" />
               {ev.isPast
                 ? `${claimed} / ${maxCap} attended`
-                : `${remaining} of ${maxCap} seats left`}
+                : ev.isUpcoming
+                  ? opensText
+                    ? `Opens ${opensText}`
+                    : `${maxCap} seats • Opens soon`
+                  : `${remaining} of ${maxCap} seats left`}
             </span>
-            <span className="mono">{fillPct}%</span>
+            <span className="mono">{ev.isUpcoming ? `${maxCap} seats` : `${fillPct}%`}</span>
           </div>
           <div className="public-dir-card__track">
             <span style={{ transform: `scaleX(${fillPct / 100})` }} />
@@ -95,7 +113,13 @@ function DirectoryEventCard({ ev, idx, badgeMode }) {
           to={`/event/${ev.slug}`}
           className={`btn btn--sm btn--full ${ev.isRegistrationOpen ? "btn--primary" : "btn--secondary"}`}
         >
-          <span>{ev.isRegistrationOpen ? `View & Reserve Seat (${remaining} left)` : "View Event Details"}</span>
+          <span>
+            {ev.isRegistrationOpen
+              ? `View & Reserve Seat (${remaining} left)`
+              : ev.isUpcoming
+                ? "Registrations Coming Soon • View"
+                : "View Event Details"}
+          </span>
           <ArrowRightIcon size={14} />
         </Link>
       </div>
@@ -196,7 +220,7 @@ export default function PublicEventsDirectoryPage() {
             </span>
             <h1>Explore Events on EventCraft</h1>
             <p>
-              Browse currently live summits accepting complimentary registrations, or switch views to inspect upcoming schedules and past cohorts.
+              Browse live events open for instant registration, or switch options to inspect upcoming ticket releases and past sessions.
             </p>
           </div>
 
@@ -268,7 +292,11 @@ export default function PublicEventsDirectoryPage() {
         ) : displayedEvents.length === 0 ? (
           <div className="card empty-state">
             <h3>No events in this view</h3>
-            <p>Switch back to Live Events or check Upcoming and Past Events.</p>
+            <p>
+              {viewMode === "live"
+                ? "No events are actively open right now. Check Upcoming Events to see tickets opening soon."
+                : "No upcoming registration openings or past events match this filter yet."}
+            </p>
             {viewMode !== "live" && (
               <button type="button" className="btn btn--primary btn--sm" onClick={() => setViewMode("live")}>
                 Show Live Events

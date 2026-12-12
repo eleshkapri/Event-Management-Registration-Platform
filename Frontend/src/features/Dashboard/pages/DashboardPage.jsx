@@ -65,13 +65,26 @@ export default function DashboardPage() {
 
   const { liveCount, filteredEvents } = useMemo(() => {
     const todayStr = new Date().toISOString().slice(0, 10);
-    const checkLive = (e) => e.status === "published" && e.date >= todayStr;
-    const checkPast = (e) =>
-      e.date < todayStr ||
-      e.status === "closed" ||
-      e.status === "cancelled" ||
-      e.status === "takedown";
-    const checkUpcoming = (e) => e.date >= todayStr && !checkPast(e);
+    const now = new Date();
+    const checkPast = (e) => {
+      if (typeof e.isPast === "boolean") return e.isPast;
+      return (
+        e.date < todayStr ||
+        e.status === "closed" ||
+        e.status === "cancelled" ||
+        e.status === "takedown"
+      );
+    };
+    const checkLive = (e) => {
+      if (typeof e.isLive === "boolean") return e.isLive;
+      const startDt = e.registrationStartDate ? new Date(e.registrationStartDate) : null;
+      const notYetOpen = Boolean(startDt && !Number.isNaN(startDt.getTime()) && now < startDt);
+      return e.status === "published" && !checkPast(e) && !notYetOpen;
+    };
+    const checkUpcoming = (e) => {
+      if (typeof e.isUpcoming === "boolean") return e.isUpcoming;
+      return !checkPast(e) && !checkLive(e);
+    };
 
     const liveItems = summary.events.filter(checkLive);
     let nextFiltered = summary.events;

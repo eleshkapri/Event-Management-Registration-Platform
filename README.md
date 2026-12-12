@@ -203,7 +203,7 @@ cd Frontend
 npm run dev
 ```
 
-On first startup (unless `DISABLE_DEV_SEED="true"`), `seed.service.js` automatically seeds the demo organization, 3 sample events (including `techfest-2027`), ticket categories, sample registrations, and the platform admin account (if no admin exists yet).
+On first startup (unless `DISABLE_DEV_SEED="true"`), `seed.service.js` automatically seeds the demo organization, 5 sample events (`techfest-2027` live 250-seat summit, `cloud-api-forum-2027` live 81-seat hybrid forum, `observability-devops-summit-2027` upcoming coming-soon summit, `web-accessibility-workshop-2027` draft, and `mongodb-api-bootcamp-2026` past), ticket categories, sample registrations, and the platform admin account (if no admin exists yet).
 
 ---
 
@@ -326,7 +326,7 @@ Seeded automatically on startup by `Backend/src/services/seed.service.js` (unles
 
 | Role | Login Route | Email | Password | Notes |
 | --- | --- | --- | --- | --- |
-| **Organization Account** | `/login` | `hello@northstarforum.in` | `Northstar@2027` | *Northstar Engineering Forum* — preloaded with 2 live events (`techfest-2027` with 250 seats, `cloud-api-forum-2027` with 81 seats), `web-accessibility-workshop-2027` (draft), and `mongodb-api-bootcamp-2026` (past/closed) plus sample registrations. |
+| **Organization Account** | `/login` | `hello@northstarforum.in` | `Northstar@2027` | *Northstar Engineering Forum* — preloaded with 2 live events (`techfest-2027` [250 seats], `cloud-api-forum-2027` [81 seats]), 1 upcoming coming-soon event (`observability-devops-summit-2027`), `web-accessibility-workshop-2027` (draft), and `mongodb-api-bootcamp-2026` (past/closed) plus sample registrations. |
 | **Platform Admin** | `/admin/login` | `admin@eventcraft.in` | `AdminCraft@2027` | Configurable via `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Set `DISABLE_DEV_SEED=true` to turn off demo seeding in production. |
 
 You can also create a fresh organization account at `/register` and test full multi-tenant isolation immediately.
@@ -371,7 +371,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 | Method | Endpoint | Auth | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/public/events` | Public | List public live, upcoming, and closed/past events with optional `?filter=live\|upcoming\|past\|all` (excludes `draft`, `takedown`, and inactive orgs) |
+| `GET` | `/api/public/events` | Public | List public live (open now), upcoming (registration coming soon), and closed/past events with optional `?filter=live\|upcoming\|past\|all` (excludes `draft`, `takedown`, and inactive orgs) |
 | `GET` | `/api/public/events/:slug` | Public | Fetch published/closed/cancelled event landing page, custom form, and remaining ticket availability (blocks `draft`, `takedown`, and inactive orgs) |
 | `POST` | `/api/public/events/:slug/register` | Public (rate-limited) | Validate dynamic answers, block `_hp_website` bots & duplicate `(eventId, email/phone)`, atomically claim seat, issue `EVT-YYYY-HEX`, generate QR assets, and dispatch confirmation email |
 | `GET` | `/api/public/tickets/:registrationId` | Public (rate-limited) | Verify live ticket status by `EVT-YYYY-HEX` ID, returning masked email hint and QR assets (`/ticket/:registrationId`) |
