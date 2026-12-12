@@ -371,7 +371,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 | Method | Endpoint | Auth | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/public/events` | Public | List public live, upcoming, and closed/past events (excludes `draft`, `takedown`, and inactive orgs) |
+| `GET` | `/api/public/events` | Public | List public live, upcoming, and closed/past events with optional `?filter=live\|upcoming\|past\|all` (excludes `draft`, `takedown`, and inactive orgs) |
 | `GET` | `/api/public/events/:slug` | Public | Fetch published/closed/cancelled event landing page, custom form, and remaining ticket availability (blocks `draft`, `takedown`, and inactive orgs) |
 | `POST` | `/api/public/events/:slug/register` | Public (rate-limited) | Validate dynamic answers, block `_hp_website` bots & duplicate `(eventId, email/phone)`, atomically claim seat, issue `EVT-YYYY-HEX`, generate QR assets, and dispatch confirmation email |
 | `GET` | `/api/public/tickets/:registrationId` | Public (rate-limited) | Verify live ticket status by `EVT-YYYY-HEX` ID, returning masked email hint and QR assets (`/ticket/:registrationId`) |

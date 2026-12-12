@@ -33,51 +33,58 @@ async function resolveOptionalOrgId(req) {
   return null;
 }
 
-async function listPublicEventsController(_req, res) {
+async function listPublicEventsController(req, res) {
   try {
+    const rawFilter = String(req.query.filter || "all")
+      .toLowerCase()
+      .trim();
+    const activeFilter = ["live", "upcoming", "past", "all"].includes(rawFilter) ? rawFilter : "all";
     const todayStr = new Date().toISOString().slice(0, 10);
-    const events = await Event.find({ status: { $in: ["published", "closed"] } })
+
+    const candidateEvents = await Event.find({ status: { $in: ["published", "closed"] } })
       .select(
-        "slug name description category date startTime endTime mode venue bannerUrl logoUrl status registrationStartDate registrationEndDate maxCapacity organizerDetails organizationId"
+        "slug name description category date startTime endTime mode venue bannerUrl logoUrl status registrationStartDate registrationEndDate maxCapacity organizerDetails organizationId landingPageConfig.heroHeadline createdAt"
       )
       .populate("organizationId", "name logoUrl isActive")
       .sort({ date: 1, createdAt: -1 })
       .lean();
 
-    const visibleEvents = events.filter(
+    const activePublicEvents = candidateEvents.filter(
       (ev) => !ev.organizationId || ev.organizationId.isActive !== false
     );
-    const eventIds = visibleEvents.map((ev) => ev._id);
+
+    const eventIds = activePublicEvents.map((ev) => ev._id);
     const categories = eventIds.length
       ? await TicketCategory.find({ eventId: { $in: eventIds } })
-          .select("eventId name quantity registeredCount order")
+          .select("eventId name description quantity registeredCount order")
           .sort({ order: 1 })
           .lean()
       : [];
 
-    const byEvent = new Map();
+    const categoriesByEvent = new Map();
     for (const cat of categories) {
       const key = String(cat.eventId);
-      if (!byEvent.has(key)) byEvent.set(key, []);
-      byEvent.get(key).push(cat);
+      if (!categoriesByEvent.has(key)) categoriesByEvent.set(key, []);
+      categoriesByEvent.get(key).push(cat);
     }
 
-    const serialized = visibleEvents.map((ev) => {
-      const cats = byEvent.get(String(ev._id)) || [];
-      const availability = evaluateRegistrationAvailability(ev, cats);
+    const enriched = activePublicEvents.map((ev) => {
+      const tiers = categoriesByEvent.get(String(ev._id)) || [];
+      const availability = evaluateRegistrationAvailability(ev, tiers);
       const isDatePast = Boolean(ev.date && ev.date < todayStr);
+      const isPast = ev.status === "closed" || isDatePast || availability.windowExpired;
       const isLive =
         ev.status === "published" &&
         !isDatePast &&
         !availability.notYetOpen &&
         !availability.windowExpired;
-      const isPast = ev.status === "closed" || isDatePast || availability.windowExpired;
       const isUpcoming = ev.status === "published" && !isDatePast && !availability.windowExpired;
 
       return {
         id: String(ev._id),
         slug: ev.slug,
         name: ev.name,
+        headline: ev.landingPageConfig?.heroHeadline || ev.name,
         description: ev.description,
         category: ev.category,
         date: ev.date,
@@ -97,7 +104,7 @@ async function listPublicEventsController(_req, res) {
         isLive,
         isUpcoming,
         isPast,
-        ticketTierCount: cats.length,
+        ticketTierCount: availability.categories.length,
         organization: {
           name: ev.organizationId?.name || ev.organizerDetails || "Event Organizer",
           logoUrl: ev.organizationId?.logoUrl || "",
@@ -105,7 +112,29 @@ async function listPublicEventsController(_req, res) {
       };
     });
 
-    return res.status(200).json({ events: serialized });
+    const counts = {
+      live: enriched.filter((e) => e.isLive).length,
+      upcoming: enriched.filter((e) => e.isUpcoming).length,
+      past: enriched.filter((e) => e.isPast).length,
+      all: enriched.length,
+    };
+
+    let filtered = enriched;
+    if (activeFilter === "live") {
+      filtered = enriched.filter((e) => e.isLive);
+    } else if (activeFilter === "upcoming") {
+      filtered = enriched.filter((e) => e.isUpcoming);
+    } else if (activeFilter === "past") {
+      filtered = enriched
+        .filter((e) => e.isPast)
+        .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    }
+
+    return res.status(200).json({
+      filter: activeFilter,
+      counts,
+      events: filtered,
+    });
   } catch {
     return res.status(500).json({ message: "Could not load public events directory." });
   }

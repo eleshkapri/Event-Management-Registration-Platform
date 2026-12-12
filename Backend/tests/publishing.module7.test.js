@@ -213,11 +213,14 @@ test("Module 7 Event Publishing Lifecycle & Public Link Access Control", async (
     assert.equal(restoreTakedown.status, 403);
   });
 
-  await t.test("GET /api/public/events lists live & past public events including 81-seat forum while hiding drafts and takedowns", async () => {
+  await t.test("GET /api/public/events lists live (including 81-seat Cloud Forum), upcoming, and past events without leaking draft or takedown records", async () => {
     const dirRes = await fetch(`${baseUrl}/api/public/events`);
-    assert.equal(dirRes.status, 200);
     const dirBody = await dirRes.json();
-    assert.ok(Array.isArray(dirBody.events));
+    assert.equal(dirRes.status, 200);
+    assert.equal(dirBody.filter, "all");
+    assert.equal(dirBody.counts.live, 2);
+    assert.equal(dirBody.counts.upcoming, 2);
+    assert.equal(dirBody.counts.past, 1);
 
     const techfest = dirBody.events.find((e) => e.slug === "techfest-2027");
     const cloudForum = dirBody.events.find((e) => e.slug === "cloud-api-forum-2027");
@@ -227,16 +230,27 @@ test("Module 7 Event Publishing Lifecycle & Public Link Access Control", async (
     assert.ok(cloudForum && cloudForum.isLive === true);
     assert.equal(cloudForum.maxCapacity, 81);
     assert.equal(cloudForum.remainingSeats, 81);
+    assert.equal(cloudForum.meetingLink, undefined);
     assert.ok(bootcamp && bootcamp.isPast === true && bootcamp.isLive === false);
+    assert.equal(dirBody.events.some((e) => e.slug === draftEvent.slug), false);
+    assert.equal(dirBody.events.some((e) => e.slug === "web-accessibility-workshop-2027"), false);
 
-    // Draft and takedown events must never appear in the public directory
-    assert.equal(
-      dirBody.events.some((e) => e.slug === "web-accessibility-workshop-2027"),
-      false
-    );
-    assert.equal(
-      dirBody.events.some((e) => e.slug === draftEvent.slug),
-      false
-    );
+    const liveRes = await fetch(`${baseUrl}/api/public/events?filter=live`);
+    const liveBody = await liveRes.json();
+    assert.equal(liveRes.status, 200);
+    assert.equal(liveBody.filter, "live");
+    assert.equal(liveBody.events.length, 2);
+
+    const pastRes = await fetch(`${baseUrl}/api/public/events?filter=past`);
+    const pastBody = await pastRes.json();
+    assert.equal(pastRes.status, 200);
+    assert.equal(pastBody.filter, "past");
+    assert.ok(pastBody.events.some((e) => e.slug === "mongodb-api-bootcamp-2026" && e.isPast));
+
+    const upcomingRes = await fetch(`${baseUrl}/api/public/events?filter=upcoming`);
+    const upcomingBody = await upcomingRes.json();
+    assert.equal(upcomingRes.status, 200);
+    assert.equal(upcomingBody.events.length, 2);
+    assert.equal(upcomingBody.events.some((e) => e.isPast), false);
   });
 });

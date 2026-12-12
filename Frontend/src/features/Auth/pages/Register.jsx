@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
-import { EyeIcon, UploadCloudIcon } from "../../../components/Icons";
+import { ExternalLinkIcon, EyeIcon, UploadCloudIcon } from "../../../components/Icons";
 import ThemeToggle from "../../../components/ThemeToggle";
 import { sanitizeText, validateImageWithSignature } from "../../../utils/security";
 import { useAuth } from "../hooks/useAuth";
@@ -151,6 +151,10 @@ export default function Register() {
 
       <section className="auth-panel">
         <div className="auth-panel__top">
+          <Link to="/events" className="btn btn--ghost btn--sm">
+            <ExternalLinkIcon />
+            <span>Explore Live Events</span>
+          </Link>
           <ThemeToggle />
         </div>
 
