@@ -180,8 +180,15 @@ async function seedNorthstarPortfolio(orgId) {
         existingTechfest.markModified("formFields");
         dirty = true;
       }
-      if (!existingTechfest.claimedCount) {
-        existingTechfest.claimedCount = 174;
+      const techfestTiers = await TicketCategory.find({ eventId: existingTechfest._id })
+        .select("registeredCount")
+        .lean();
+      const tierClaimedSum = techfestTiers.reduce(
+        (sum, t) => sum + (Number(t.registeredCount) || 0),
+        0
+      );
+      if (Number(existingTechfest.claimedCount || 0) !== tierClaimedSum) {
+        existingTechfest.claimedCount = tierClaimedSum;
         dirty = true;
       }
       if (dirty) {
@@ -218,7 +225,7 @@ async function seedNorthstarPortfolio(orgId) {
     registrationStartDate: "2026-12-01T00:00",
     registrationEndDate: "2027-02-17T23:59",
     maxCapacity: 250,
-    claimedCount: 174,
+    claimedCount: 4,
     landingPageConfig: {
       templateId: "editorial-warm",
       themeColorId: "coral",
@@ -300,7 +307,7 @@ async function seedNorthstarPortfolio(orgId) {
       name: "General Admission",
       description: "Access to all keynote talks, technical tracks, and evening networking.",
       quantity: 120,
-      registeredCount: 84,
+      registeredCount: 1,
       order: 0,
     },
     {
@@ -308,7 +315,7 @@ async function seedNorthstarPortfolio(orgId) {
       name: "Student Pass",
       description: "Complimentary pass for university and college students (bring valid student ID).",
       quantity: 90,
-      registeredCount: 62,
+      registeredCount: 2,
       order: 1,
     },
     {
@@ -316,7 +323,7 @@ async function seedNorthstarPortfolio(orgId) {
       name: "VIP / Speaker Guest",
       description: "Priority front-row seating, speaker lunch roundtable, and printed summit handbook.",
       quantity: 40,
-      registeredCount: 28,
+      registeredCount: 1,
       order: 2,
     },
     {

@@ -202,7 +202,7 @@ test("Module 10 Platform Admin Portal: Auth, RBAC, Org Suspension, and Event Tak
     assert.equal(data.stats.totalOrganizations, 2);
     assert.equal(data.stats.activeOrganizations, 2);
     assert.ok(data.stats.totalEvents >= 4);
-    assert.ok(data.stats.totalRegistrations >= 175);
+    assert.ok(data.stats.totalRegistrations >= 85);
     assert.ok(data.organizations.some((o) => o.email === "hello@northstarforum.in"));
     assert.ok(data.organizations.some((o) => o.email === "beta@tenant.test" && o.registrationCount === 1));
     assert.ok(data.organizations.every((o) => o.role !== "admin"));

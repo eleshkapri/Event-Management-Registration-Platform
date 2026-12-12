@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { PlusIcon, TrashIcon } from "../../../components/Icons";
+import { PlusIcon, RefreshIcon, TrashIcon } from "../../../components/Icons";
 import { usePlatform } from "../../../context/platformContext";
 import { trackPointerSpotlight } from "../../../utils/spotlight";
-import { saveEventTickets } from "../../Events/event.api";
+import { saveEventTickets, syncEventTicketsApi } from "../../Events/event.api";
 import "../style/tickets.scss";
 
 function getWindowBadge(eventStatus, regStart, regEnd, remainingEventSeats) {
@@ -35,6 +35,7 @@ export default function TicketsTab({ event, onEventUpdated, onDirtyChange }) {
   );
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [syncingSeats, setSyncingSeats] = useState(false);
   const [error, setError] = useState("");
 
   const markDirty = (dirty) => {
@@ -159,6 +160,34 @@ export default function TicketsTab({ event, onEventUpdated, onDirtyChange }) {
     }
   };
 
+  const handleSyncLeftSeats = async () => {
+    if (syncingSeats || saving) return;
+    if (
+      hasUnsavedChanges &&
+      !window.confirm("Discard unsaved category edits and sync seat counts from confirmed registrations?")
+    ) {
+      return;
+    }
+    setError("");
+    setSyncingSeats(true);
+    try {
+      const res = await syncEventTicketsApi(event.id);
+      setMaxCapacity(String(res.event.maxCapacity));
+      setRegStart(res.event.registrationStartDate || "");
+      setRegEnd(res.event.registrationEndDate || "");
+      setCategories(res.event.ticketCategories || []);
+      markDirty(false);
+      onEventUpdated?.(res.event);
+      showToast(res.message || "Left seat counts synchronized with confirmed registrations.");
+    } catch (err) {
+      const msg = err?.response?.data?.message || "Could not synchronize event seat counts.";
+      setError(msg);
+      showToast(msg, "danger");
+    } finally {
+      setSyncingSeats(false);
+    }
+  };
+
   return (
     <form className="tickets-grid" onSubmit={saveSettings} noValidate>
       <section className="card tickets-panel">
@@ -249,10 +278,22 @@ export default function TicketsTab({ event, onEventUpdated, onDirtyChange }) {
             <h2>Complimentary Ticket Categories ({categories.length})</h2>
             <p className="field-hint">Create distinct pass categories such as General Admission, Student Pass, or VIP Guest.</p>
           </div>
-          <button type="button" className="btn btn--secondary btn--sm" onClick={addCategory}>
-            <PlusIcon />
-            <span>Add Category</span>
-          </button>
+          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={handleSyncLeftSeats}
+              disabled={syncingSeats || saving}
+              title="Recalculate claimed & remaining seats from confirmed registrations"
+            >
+              <RefreshIcon size={14} />
+              <span>{syncingSeats ? "Syncing..." : "Sync Left Seats"}</span>
+            </button>
+            <button type="button" className="btn btn--secondary btn--sm" onClick={addCategory}>
+              <PlusIcon />
+              <span>Add Category</span>
+            </button>
+          </div>
         </div>
 
         {categories.map((cat) => {

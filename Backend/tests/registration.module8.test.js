@@ -54,7 +54,7 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
     const pubBody = await pubRes.json();
     assert.equal(pubRes.status, 200);
     techfestPublic = pubBody.event;
-    assert.equal(techfestPublic.remainingSeats, 76);
+    assert.equal(techfestPublic.remainingSeats, 246);
 
     const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: "POST",
@@ -103,9 +103,9 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
     assert.ok(invalidBody.fieldErrors["Phone Number"]);
     assert.ok(invalidBody.fieldErrors["Current Track"]);
 
-    // Verify seats remained untouched at 76
+    // Verify seats remained untouched at 246
     const afterInvalid = await fetch(`${baseUrl}/api/public/events/techfest-2027`);
-    assert.equal((await afterInvalid.json()).event.remainingSeats, 76);
+    assert.equal((await afterInvalid.json()).event.remainingSeats, 246);
   });
 
   await t.test("Registers anonymous participant cleanly: saves sanitized DB record, generates PNG QR + ID, decrements seats, updates dashboard, and escapes HTML", async () => {
@@ -373,19 +373,19 @@ test("Module 8 Participant Registration, Email Dispatch, QR Pass & Overbooking G
       "alert(1)How do you test concurrency?"
     );
 
-    // Verify public page seat count decremented (76 -> 75)
+    // Verify public page seat count decremented (246 -> 245)
     const afterPub = await fetch(`${baseUrl}/api/public/events/techfest-2027`);
     const afterPubBody = await afterPub.json();
-    assert.equal(afterPubBody.event.remainingSeats, 75);
-    assert.equal(afterPubBody.event.ticketCategories[0].registeredCount, 85);
+    assert.equal(afterPubBody.event.remainingSeats, 245);
+    assert.equal(afterPubBody.event.ticketCategories[0].registeredCount, 2);
 
-    // Verify organizer dashboard updated live (254 -> 255)
+    // Verify organizer dashboard updated live (84 -> 85 across TechFest 4 + Bootcamp 80 + new 1)
     const dashRes = await fetch(`${baseUrl}/api/dashboard/summary`, {
       headers: { Authorization: `Bearer ${orgAToken}` },
     });
     const dashBody = await dashRes.json();
     assert.equal(dashRes.status, 200);
-    assert.equal(dashBody.stats.totalRegistrations, 255);
+    assert.equal(dashBody.stats.totalRegistrations, 85);
     assert.equal(dashBody.recentRegistrations[0].registrationId, regBody.confirmation.registrationId);
   });
 

@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const TicketCategory = require("../models/ticketCategory.model");
+const { syncEventSeatsWithRegistrations } = require("../services/ticket.service");
 const { updateTicketsSchema } = require("../validators/ticket.validator");
 const { serializeEventWithCategories } = require("./event.controller");
 
@@ -105,4 +106,17 @@ async function updateEventTicketsController(req, res) {
   }
 }
 
-module.exports = { updateEventTicketsController };
+async function syncEventTicketsController(req, res) {
+  try {
+    const { event: syncedEvent } = await syncEventSeatsWithRegistrations(req.event._id);
+    const serialized = await serializeEventWithCategories(syncedEvent || req.event);
+    return res.status(200).json({
+      message: "Left seat counts synchronized with confirmed registrations.",
+      event: serialized,
+    });
+  } catch {
+    return res.status(500).json({ message: "Could not synchronize event seat counts." });
+  }
+}
+
+module.exports = { syncEventTicketsController, updateEventTicketsController };

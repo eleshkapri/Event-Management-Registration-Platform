@@ -59,7 +59,7 @@ test("Module 2 Organization Dashboard API & Cross-Org Isolation", async (t) => {
     assert.equal(dashRes.status, 200);
     assert.equal(body.stats.totalEvents, 3);
     assert.equal(body.stats.activeEvents, 1);
-    assert.equal(body.stats.totalRegistrations, 254);
+    assert.equal(body.stats.totalRegistrations, 84);
     assert.equal(body.events.length, 3);
     assert.equal(body.recentRegistrations.length, 5);
     assert.equal(body.recentRegistrations[0].registrationId, "EVT-2027-8F4A2C");

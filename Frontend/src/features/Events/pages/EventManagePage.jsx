@@ -376,7 +376,15 @@ export default function EventManagePage() {
             <div className="card event-row-card--skeleton" style={{ height: 280 }} aria-hidden="true" />
           }
         >
-          {activeTab === "overview" && <AnalyticsOverviewTab event={event} />}
+          {activeTab === "overview" && (
+            <AnalyticsOverviewTab
+              event={event}
+              onEventUpdated={(nextEv) => {
+                setEvent(nextEv);
+                setLiveParticipantCount(null);
+              }}
+            />
+          )}
           {activeTab === "builder" && (
             <LandingBuilderTab key={event.id} event={event} onEventUpdated={setEvent} onDirtyChange={setTabDirty} />
           )}
@@ -384,7 +392,15 @@ export default function EventManagePage() {
             <FormBuilderTab key={event.id} event={event} onEventUpdated={setEvent} onDirtyChange={setTabDirty} />
           )}
           {activeTab === "tickets" && (
-            <TicketsTab key={event.id} event={event} onEventUpdated={setEvent} onDirtyChange={setTabDirty} />
+            <TicketsTab
+              key={event.id}
+              event={event}
+              onEventUpdated={(nextEv) => {
+                setEvent(nextEv);
+                setLiveParticipantCount(null);
+              }}
+              onDirtyChange={setTabDirty}
+            />
           )}
           {activeTab === "participants" && (
             <ParticipantsTab

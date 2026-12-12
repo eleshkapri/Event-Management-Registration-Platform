@@ -57,7 +57,7 @@ test("Module 6 Ticket Categories, Capacity Boundaries & Concurrent Seat Protecti
     assert.equal(listRes.status, 200);
     techfestEvent = listBody.events.find((e) => e.slug === "techfest-2027");
     assert.ok(techfestEvent);
-    assert.equal(techfestEvent.remainingSeats, 76);
+    assert.equal(techfestEvent.remainingSeats, 246);
 
     const formB = new FormData();
     formB.append("name", "Seat Guard Testers");
@@ -112,7 +112,7 @@ test("Module 6 Ticket Categories, Capacity Boundaries & Concurrent Seat Protecti
     });
     assert.equal(invertedDates.status, 400);
 
-    // Lowering maxCapacity below totalAlreadyClaimed (174) must fail
+    // Lowering maxCapacity below totalAlreadyClaimed (4) must fail
     const belowTotal = await fetch(`${baseUrl}/api/events/${techfestEvent.id}/tickets`, {
       method: "PUT",
       headers: {
@@ -120,7 +120,7 @@ test("Module 6 Ticket Categories, Capacity Boundaries & Concurrent Seat Protecti
         Authorization: `Bearer ${orgAToken}`,
       },
       body: JSON.stringify({
-        maxCapacity: 150,
+        maxCapacity: 2,
         registrationStartDate: techfestEvent.registrationStartDate,
         registrationEndDate: techfestEvent.registrationEndDate,
         ticketCategories: techfestEvent.ticketCategories,
@@ -128,7 +128,7 @@ test("Module 6 Ticket Categories, Capacity Boundaries & Concurrent Seat Protecti
     });
     assert.equal(belowTotal.status, 400);
 
-    // Lowering tier limit below claimed count (General Admission has 84 claimed) must fail
+    // Lowering tier limit below claimed count (Student Pass has 2 claimed) must fail
     const belowTier = await fetch(`${baseUrl}/api/events/${techfestEvent.id}/tickets`, {
       method: "PUT",
       headers: {
@@ -138,7 +138,7 @@ test("Module 6 Ticket Categories, Capacity Boundaries & Concurrent Seat Protecti
       body: JSON.stringify({
         maxCapacity: 250,
         ticketCategories: techfestEvent.ticketCategories.map((c, idx) =>
-          idx === 0 ? { ...c, quantity: 50 } : c
+          idx === 1 ? { ...c, quantity: 1 } : c
         ),
       }),
     });
@@ -179,7 +179,7 @@ test("Module 6 Ticket Categories, Capacity Boundaries & Concurrent Seat Protecti
     const addBody = await addRes.json();
     assert.equal(addRes.status, 200);
     assert.equal(addBody.event.maxCapacity, 300);
-    assert.equal(addBody.event.remainingSeats, 126);
+    assert.equal(addBody.event.remainingSeats, 296);
     assert.equal(addBody.event.ticketCategories.length, 4);
 
     // Remove the freshly created (0 registered) tier cleanly & restore 250 cap
@@ -200,6 +200,39 @@ test("Module 6 Ticket Categories, Capacity Boundaries & Concurrent Seat Protecti
     assert.equal(cleanRes.status, 200);
     assert.equal(cleanBody.event.ticketCategories.length, 3);
     assert.equal(cleanBody.event.maxCapacity, 250);
+  });
+
+  await t.test("POST /api/events/:id/tickets/sync enforces ownership and repairs drifted claimed counts", async () => {
+    const unauth = await fetch(`${baseUrl}/api/events/${techfestEvent.id}/tickets/sync`, {
+      method: "POST",
+    });
+    assert.equal(unauth.status, 401);
+
+    const crossOrg = await fetch(`${baseUrl}/api/events/${techfestEvent.id}/tickets/sync`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${orgBToken}` },
+    });
+    assert.equal(crossOrg.status, 403);
+
+    // Simulate drifted seat counters (e.g., manual DB cleanup or aborted write)
+    await Event.updateOne({ _id: techfestEvent.id }, { $set: { claimedCount: 192 } });
+    await TicketCategory.updateOne(
+      { _id: techfestEvent.ticketCategories[0].id },
+      { $set: { registeredCount: 84 } }
+    );
+
+    const syncRes = await fetch(`${baseUrl}/api/events/${techfestEvent.id}/tickets/sync`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${orgAToken}` },
+    });
+    const syncBody = await syncRes.json();
+    assert.equal(syncRes.status, 200);
+    assert.equal(syncBody.event.claimedSeats, 4);
+    assert.equal(syncBody.event.remainingSeats, 246);
+    assert.equal(syncBody.event.ticketCategories[0].registeredCount, 1);
+
+    const refreshedEvent = await Event.findById(techfestEvent.id).lean();
+    assert.equal(refreshedEvent.claimedCount, 4);
   });
 
   await t.test("Boundary & concurrency guards stop registration before start, after end, on sold-out tier, and on event maxCapacity race", async () => {

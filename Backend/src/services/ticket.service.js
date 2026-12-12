@@ -1,4 +1,5 @@
 const Event = require("../models/event.model");
+const Registration = require("../models/registration.model");
 const TicketCategory = require("../models/ticketCategory.model");
 
 function parseWindowDate(raw) {
@@ -167,9 +168,51 @@ async function releaseTicketSeatAtomically({ eventId, ticketCategoryId }) {
   ]);
 }
 
+/**
+ * Reconciles Event.claimedCount and every TicketCategory.registeredCount directly from
+ * confirmed Registration records so manual DB edits or aborted writes never leave drift.
+ */
+async function syncEventSeatsWithRegistrations(eventId) {
+  const [categories, confirmedByTier] = await Promise.all([
+    TicketCategory.find({ eventId }).sort({ order: 1 }),
+    Registration.aggregate([
+      { $match: { eventId, status: "confirmed" } },
+      { $group: { _id: "$ticketCategoryId", count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const countsByTierId = new Map(
+    confirmedByTier.map((row) => [String(row._id), Number(row.count) || 0])
+  );
+
+  let totalClaimed = 0;
+  for (const cat of categories) {
+    const exactCount = countsByTierId.get(String(cat._id)) || 0;
+    totalClaimed += exactCount;
+    if ((Number(cat.registeredCount) || 0) !== exactCount) {
+      await TicketCategory.updateOne(
+        { _id: cat._id, eventId },
+        { $set: { registeredCount: exactCount } }
+      );
+    }
+  }
+
+  const updatedEvent = await Event.findOneAndUpdate(
+    { _id: eventId },
+    { $set: { claimedCount: totalClaimed } },
+    { returnDocument: "after" }
+  );
+
+  return {
+    event: updatedEvent,
+    totalClaimed,
+  };
+}
+
 module.exports = {
   parseWindowDate,
   evaluateRegistrationAvailability,
   reserveTicketSeatAtomically,
   releaseTicketSeatAtomically,
+  syncEventSeatsWithRegistrations,
 };

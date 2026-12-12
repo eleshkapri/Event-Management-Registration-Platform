@@ -361,6 +361,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 | `PUT` | `/api/events/:id/landing-page` | `authOrganization` + `verifyEventOwnership` | Save template, color palette, typography, hero banner/logo, highlights, and sections |
 | `PUT` | `/api/events/:id/form` | `authOrganization` + `verifyEventOwnership` | Update dynamic `formFields` schema and validation rules |
 | `PUT` | `/api/events/:id/tickets` | `authOrganization` + `verifyEventOwnership` | Configure ticket categories, per-tier capacities, `maxCapacity`, and registration window dates |
+| `POST` | `/api/events/:id/tickets/sync` | `authOrganization` + `verifyEventOwnership` | Recalculate `claimedCount` and per-tier `registeredCount` directly from confirmed registrations |
 | `GET` | `/api/events/:id/analytics` | `authOrganization` + `verifyEventOwnership` | Single `$facet` aggregation for total registrations, tier breakdown, seats remaining, and 7-day trend |
 | `GET` | `/api/events/:id/participants` | `authOrganization` + `verifyEventOwnership` | Paginated/filtered participant list (`search`, `categoryId`, `date`) |
 | `GET` | `/api/events/:id/participants/export` | `authOrganization` + `verifyEventOwnership` | Streaming formula-safe CSV export of all submitted participant answers |
@@ -407,7 +408,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 - **Modules 1–9 (Core)**: Complete end-to-end implementation across Organization Auth, Dashboard, Event Creation, Landing Page Builder (2 templates, 5 theme palettes, 3 font presets, 7 customizable sections, Up/Down ordering, banner/logo uploads, live modal preview), Dynamic Registration Form Builder (10 field types, custom length/range validation), Ticket Categories & Atomic Capacity Control (per-tier caps, global cap, start/end dates), Publishing & Public URLs (`/event/:slug`), Participant Registration (Confirmation screen, `EVT-YYYY-HEX`, email delivery, PNG QR ticket download + `/ticket/:registrationId` pass verification), and Event Management Dashboard (Analytics, Over-Time Chart, Search/Filter, Participant Detail Modal, CSV Export, Lifecycle Actions).
 - **Module 10 (Bonus Admin Panel)**: Dedicated Admin Login (`/admin/login`), platform overview metrics, organization activate/deactivate controls, and event moderation (`takedown` / restore).
-- **Module 11 (UI/UX) & Extras**: Responsive layouts (`320px`–`1440px+` with wrapping topbar actions verified at `0px` horizontal overflow across `320px`, `375px`, `768px`, `1024px`, `1440px`), light/dark warm-stone editorial theme switcher, loading skeletons, accessible keyboard-trapped modals (`useModalAccessibility`), promo video link + multi-image gallery (Bonus Module 3), and **67 passing automated tests** across 11 suites.
+- **Module 11 (UI/UX) & Extras**: Responsive layouts (`320px`–`1440px+` with wrapping topbar actions verified at `0px` horizontal overflow across `320px`, `375px`, `768px`, `1024px`, `1440px`), light/dark warm-stone editorial theme switcher, loading skeletons, accessible keyboard-trapped modals (`useModalAccessibility`), promo video link + multi-image gallery (Bonus Module 3), and **68 passing automated tests** across 11 suites.
 
 ### Scoped / Skipped Items
 

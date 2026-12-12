@@ -91,8 +91,8 @@ test("Module 9 Event Management Analytics, Participant Search/Filter, CSV Export
     });
     assert.equal(initialRes.status, 200);
     const initialBody = await initialRes.json();
-    assert.equal(initialBody.analytics.totalRegistrations, 174);
-    assert.equal(initialBody.analytics.seatsRemaining, 76);
+    assert.equal(initialBody.analytics.totalRegistrations, 4);
+    assert.equal(initialBody.analytics.seatsRemaining, 246);
     assert.equal(initialBody.analytics.categoryBreakdown.length, 3);
     assert.equal(initialBody.analytics.registrationsOverTime.length > 0, true);
 
@@ -122,8 +122,8 @@ test("Module 9 Event Management Analytics, Participant Search/Filter, CSV Export
       headers: { Authorization: `Bearer ${orgAToken}` },
     });
     const updatedBody = await updatedRes.json();
-    assert.equal(updatedBody.analytics.totalRegistrations, 175);
-    assert.equal(updatedBody.analytics.seatsRemaining, 75);
+    assert.equal(updatedBody.analytics.totalRegistrations, 5);
+    assert.equal(updatedBody.analytics.seatsRemaining, 245);
   });
 
   await t.test("Searches safely by name, email, phone, and filters by ticket category & date without ReDoS", async () => {
