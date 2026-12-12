@@ -199,6 +199,59 @@
   }
 }
 
+.dash-tabs {
+  display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--bg-subtle);
+  padding: 0.25rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  gap: 0.2rem;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  button {
+    white-space: nowrap;
+    border: none;
+    background: transparent;
+    padding: 0.4rem 0.8rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+
+    &.is-active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-xs);
+    }
+  }
+}
+
+.dash-error-banner {
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+  border-color: color-mix(in srgb, var(--status-danger-text) 35%, var(--border-default));
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+
+  p {
+    font-size: 0.84rem;
+    margin-top: 0.15rem;
+  }
+}
+
 @media (max-width: 520px) {
   .kpi-card {
     padding: 1rem 1.05rem;

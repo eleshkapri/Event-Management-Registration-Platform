@@ -153,6 +153,138 @@ const TECHFEST_FULL_FORM_FIELDS = [
   },
 ];
 
+async function ensureCloudApiForumSeeded(orgId) {
+  const existing = await Event.exists({ organizationId: orgId, slug: "cloud-api-forum-2027" });
+  if (existing) return null;
+
+  const forum = await Event.create({
+    organizationId: orgId,
+    slug: "cloud-api-forum-2027",
+    name: "Full-Stack Cloud & API Engineering Forum 2027",
+    description:
+      "Focused single-day hybrid forum covering zero-downtime REST API evolution, Redis caching strategies, MongoDB indexing, and responsive UI architecture.",
+    category: "Engineering Forum",
+    date: "2027-04-16",
+    startTime: "10:00",
+    endTime: "16:30",
+    mode: "hybrid",
+    venue: "Bengaluru International Centre, Indiranagar",
+    meetingLink: "https://meet.northstarforum.in/cloud-api-forum-2027",
+    organizerDetails: "Northstar Engineering Forum — Bengaluru Chapter",
+    contactEmail: "cloudforum@northstarforum.in",
+    contactPhone: "+91 98450 61209",
+    bannerUrl: "/images/workshop-table.jpg",
+    galleryImages: ["/images/hero-auditorium.jpg"],
+    status: "published",
+    registrationStartDate: "2026-12-01T00:00",
+    registrationEndDate: "2027-04-15T23:59",
+    maxCapacity: 81,
+    claimedCount: 0,
+    landingPageConfig: {
+      templateId: "summit-split",
+      themeColorId: "teal",
+      fontId: "jakarta",
+      heroHeadline: "Full-Stack Cloud & API Engineering Forum 2027",
+      heroSubheadline:
+        "Join 81 practicing backend architects, API designers, and frontend engineers in Bengaluru or online for deep technical workshops.",
+      highlights: [
+        "Hybrid format: Indiranagar auditorium + live stream",
+        "81 complimentary passes across Builder & Student tiers",
+        "Instant QR check-in pass & speaker architecture clinic",
+      ],
+      sections: [
+        {
+          id: "sec_about",
+          type: "about",
+          title: "About the Forum",
+          enabled: true,
+          data: {
+            summary:
+              "Designed for hands-on builders shipping production MERN and distributed Node.js systems—zero vendor pitches, just real post-mortems and code patterns.",
+            callouts: [
+              "5 focused architecture talks with live code walkthroughs",
+              "Latency & MongoDB index review workshop",
+              "Hybrid Q&A open to both on-site and remote attendees",
+            ],
+          },
+        },
+        {
+          id: "sec_schedule",
+          type: "schedule",
+          title: "Forum Agenda",
+          enabled: true,
+          data: {
+            items: [
+              { time: "10:00 AM", title: "Badge Verification & Welcome Coffee", track: "Main Lobby", speaker: "Northstar Volunteers" },
+              { time: "10:30 AM", title: "Keynote: Designing Multi-Tenant APIs Without Data Leaks", track: "Main Auditorium", speaker: "Arjun Krishnan" },
+              { time: "12:00 PM", title: "Atomic Concurrency & Idempotency Patterns in MongoDB", track: "Track B", speaker: "Rhea Sengupta" },
+              { time: "02:30 PM", title: "Fast React Bundles & Accessible Design Tokens", track: "Studio Hall", speaker: "Karthik Nair" },
+            ],
+          },
+        },
+        {
+          id: "sec_venue",
+          type: "venue",
+          title: "Venue & Stream Access",
+          enabled: true,
+          data: {
+            venueName: "Bengaluru International Centre (Main Hall) & Livestream",
+            address: "7th Main Rd, Stage 2, Domlur / Indiranagar, Bengaluru 560071",
+            instructions: "In-person check-in opens at 09:30 AM; online livestream details unlock via your verified pass.",
+          },
+        },
+        {
+          id: "sec_contact",
+          type: "contact",
+          title: "Contact Information",
+          enabled: true,
+          data: {
+            organizer: "Northstar Engineering Forum — Bengaluru",
+            email: "cloudforum@northstarforum.in",
+            phone: "+91 98450 61209",
+            hours: "Mon–Sat, 10:00 AM – 6:30 PM IST",
+          },
+        },
+      ],
+    },
+    formFields: [
+      { id: "fld_cf_name", label: "Full Name", type: "short_text", required: true, placeholder: "e.g. Ananya Sharma", options: [] },
+      { id: "fld_cf_email", label: "Email Address", type: "email", required: true, placeholder: "you@domain.com", options: [] },
+      { id: "fld_cf_phone", label: "Phone Number", type: "phone", required: true, placeholder: "+91 98450 61209", options: [] },
+      { id: "fld_cf_org", label: "Company / College", type: "short_text", required: true, placeholder: "Your company or university", options: [] },
+      {
+        id: "fld_cf_mode",
+        label: "Attendance Mode",
+        type: "radio",
+        required: true,
+        placeholder: "",
+        options: ["In-Person (Bengaluru)", "Remote Livestream"],
+      },
+    ],
+  });
+
+  await TicketCategory.insertMany([
+    {
+      eventId: forum._id,
+      name: "Builder Pass",
+      description: "Full access to engineering talks, architecture clinics, and networking.",
+      quantity: 50,
+      registeredCount: 0,
+      order: 0,
+    },
+    {
+      eventId: forum._id,
+      name: "Student Innovator Pass",
+      description: "Reserved complimentary seats for college builders and open-source contributors.",
+      quantity: 31,
+      registeredCount: 0,
+      order: 1,
+    },
+  ]);
+
+  return forum;
+}
+
 async function seedNorthstarPortfolio(orgId) {
   const existingEvents = await Event.countDocuments({ organizationId: orgId });
   if (existingEvents > 0) {
@@ -200,6 +332,7 @@ async function seedNorthstarPortfolio(orgId) {
       existingBootcamp.claimedCount = 80;
       await existingBootcamp.save();
     }
+    await ensureCloudApiForumSeeded(orgId);
     return;
   }
 
@@ -411,6 +544,8 @@ async function seedNorthstarPortfolio(orgId) {
       createdAt: new Date("2026-10-10T16:12:00Z"),
     },
   ]);
+
+  await ensureCloudApiForumSeeded(orgId);
 }
 
 async function seedPlatformAdmin() {

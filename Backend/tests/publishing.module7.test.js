@@ -212,4 +212,31 @@ test("Module 7 Event Publishing Lifecycle & Public Link Access Control", async (
     });
     assert.equal(restoreTakedown.status, 403);
   });
+
+  await t.test("GET /api/public/events lists live & past public events including 81-seat forum while hiding drafts and takedowns", async () => {
+    const dirRes = await fetch(`${baseUrl}/api/public/events`);
+    assert.equal(dirRes.status, 200);
+    const dirBody = await dirRes.json();
+    assert.ok(Array.isArray(dirBody.events));
+
+    const techfest = dirBody.events.find((e) => e.slug === "techfest-2027");
+    const cloudForum = dirBody.events.find((e) => e.slug === "cloud-api-forum-2027");
+    const bootcamp = dirBody.events.find((e) => e.slug === "mongodb-api-bootcamp-2026");
+
+    assert.ok(techfest && techfest.isLive === true);
+    assert.ok(cloudForum && cloudForum.isLive === true);
+    assert.equal(cloudForum.maxCapacity, 81);
+    assert.equal(cloudForum.remainingSeats, 81);
+    assert.ok(bootcamp && bootcamp.isPast === true && bootcamp.isLive === false);
+
+    // Draft and takedown events must never appear in the public directory
+    assert.equal(
+      dirBody.events.some((e) => e.slug === "web-accessibility-workshop-2027"),
+      false
+    );
+    assert.equal(
+      dirBody.events.some((e) => e.slug === draftEvent.slug),
+      false
+    );
+  });
 });

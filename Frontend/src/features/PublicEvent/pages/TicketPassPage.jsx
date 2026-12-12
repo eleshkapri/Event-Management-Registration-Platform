@@ -57,6 +57,9 @@ export default function TicketPassPage() {
         </Link>
 
         <div className="public-topbar__actions">
+          <Link to="/events" className="btn btn--ghost btn--sm">
+            Browse Events
+          </Link>
           {ticket?.event?.slug && (
             <Link to={`/event/${ticket.event.slug}`} className="btn btn--secondary btn--sm">
               Event Page

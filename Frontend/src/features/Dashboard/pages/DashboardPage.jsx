@@ -20,7 +20,8 @@ import "../style/dashboard.scss";
 
 export default function DashboardPage() {
   const { showToast } = usePlatform();
-  const [filterTab, setFilterTab] = useState("upcoming");
+  const [filterTab, setFilterTab] = useState("live");
+  const [archiveSubTab, setArchiveSubTab] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -62,24 +63,33 @@ export default function DashboardPage() {
     setRefreshKey((k) => k + 1);
   };
 
-  const filteredEvents = useMemo(() => {
+  const { liveCount, filteredEvents } = useMemo(() => {
     const todayStr = new Date().toISOString().slice(0, 10);
-    const checkUpcoming = (e) =>
-      e.isUpcoming ??
-      (e.date >= todayStr &&
-        e.status !== "closed" &&
-        e.status !== "cancelled" &&
-        e.status !== "takedown");
-    if (filterTab === "upcoming") {
-      return summary.events.filter(checkUpcoming);
-    }
-    if (filterTab === "past") {
-      return summary.events.filter((e) => !checkUpcoming(e));
-    }
-    return summary.events;
-  }, [summary.events, filterTab]);
+    const checkLive = (e) => e.status === "published" && e.date >= todayStr;
+    const checkPast = (e) =>
+      e.date < todayStr ||
+      e.status === "closed" ||
+      e.status === "cancelled" ||
+      e.status === "takedown";
+    const checkUpcoming = (e) => e.date >= todayStr && !checkPast(e);
 
-  useScrollReveal(`${loading}-${filterTab}-${filteredEvents.length}-${summary.recentRegistrations.length}`);
+    const liveItems = summary.events.filter(checkLive);
+    let nextFiltered = summary.events;
+    if (filterTab === "live") {
+      nextFiltered = liveItems;
+    } else if (filterTab === "past_upcoming") {
+      if (archiveSubTab === "upcoming") {
+        nextFiltered = summary.events.filter(checkUpcoming);
+      } else if (archiveSubTab === "past") {
+        nextFiltered = summary.events.filter(checkPast);
+      } else {
+        nextFiltered = summary.events.filter((e) => !checkLive(e));
+      }
+    }
+    return { liveCount: liveItems.length, filteredEvents: nextFiltered };
+  }, [summary.events, filterTab, archiveSubTab]);
+
+  useScrollReveal(`${loading}-${filterTab}-${archiveSubTab}-${filteredEvents.length}-${summary.recentRegistrations.length}`);
 
   const copyPublicLink = async (slug) => {
     const url = `${window.location.origin}/event/${slug}`;
@@ -195,20 +205,20 @@ export default function DashboardPage() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={filterTab === "upcoming"}
-                className={filterTab === "upcoming" ? "is-active" : ""}
-                onClick={() => setFilterTab("upcoming")}
+                aria-selected={filterTab === "live"}
+                className={filterTab === "live" ? "is-active" : ""}
+                onClick={() => setFilterTab("live")}
               >
-                Upcoming
+                Live Events ({liveCount})
               </button>
               <button
                 type="button"
                 role="tab"
-                aria-selected={filterTab === "past"}
-                className={filterTab === "past" ? "is-active" : ""}
-                onClick={() => setFilterTab("past")}
+                aria-selected={filterTab === "past_upcoming"}
+                className={filterTab === "past_upcoming" ? "is-active" : ""}
+                onClick={() => setFilterTab("past_upcoming")}
               >
-                Past &amp; Closed
+                Past &amp; Upcoming
               </button>
               <button
                 type="button"
@@ -221,6 +231,32 @@ export default function DashboardPage() {
               </button>
             </div>
           </div>
+
+          {filterTab === "past_upcoming" && (
+            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "0.9rem" }} role="group" aria-label="Upcoming or past filter">
+              <button
+                type="button"
+                className={`btn btn--xs ${archiveSubTab === "all" ? "btn--primary" : "btn--ghost"}`}
+                onClick={() => setArchiveSubTab("all")}
+              >
+                Draft &amp; Past
+              </button>
+              <button
+                type="button"
+                className={`btn btn--xs ${archiveSubTab === "upcoming" ? "btn--primary" : "btn--ghost"}`}
+                onClick={() => setArchiveSubTab("upcoming")}
+              >
+                All Upcoming
+              </button>
+              <button
+                type="button"
+                className={`btn btn--xs ${archiveSubTab === "past" ? "btn--primary" : "btn--ghost"}`}
+                onClick={() => setArchiveSubTab("past")}
+              >
+                Past &amp; Closed
+              </button>
+            </div>
+          )}
 
           {loading ? (
             <div className="event-cards-list" aria-hidden="true">
@@ -243,7 +279,7 @@ export default function DashboardPage() {
               <p>
                 {summary.events.length === 0
                   ? "Launch your first event to customize its landing page, dynamic form, and complimentary ticket categories."
-                  : "Switch filter tabs or create a new upcoming event."}
+                  : "Switch to Past & Upcoming or All Events, or launch a new event."}
               </p>
               <Link to="/events/new" className="btn btn--primary btn--sm">
                 <PlusIcon />

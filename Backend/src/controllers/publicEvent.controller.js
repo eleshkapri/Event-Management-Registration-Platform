@@ -33,6 +33,84 @@ async function resolveOptionalOrgId(req) {
   return null;
 }
 
+async function listPublicEventsController(_req, res) {
+  try {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const events = await Event.find({ status: { $in: ["published", "closed"] } })
+      .select(
+        "slug name description category date startTime endTime mode venue bannerUrl logoUrl status registrationStartDate registrationEndDate maxCapacity organizerDetails organizationId"
+      )
+      .populate("organizationId", "name logoUrl isActive")
+      .sort({ date: 1, createdAt: -1 })
+      .lean();
+
+    const visibleEvents = events.filter(
+      (ev) => !ev.organizationId || ev.organizationId.isActive !== false
+    );
+    const eventIds = visibleEvents.map((ev) => ev._id);
+    const categories = eventIds.length
+      ? await TicketCategory.find({ eventId: { $in: eventIds } })
+          .select("eventId name quantity registeredCount order")
+          .sort({ order: 1 })
+          .lean()
+      : [];
+
+    const byEvent = new Map();
+    for (const cat of categories) {
+      const key = String(cat.eventId);
+      if (!byEvent.has(key)) byEvent.set(key, []);
+      byEvent.get(key).push(cat);
+    }
+
+    const serialized = visibleEvents.map((ev) => {
+      const cats = byEvent.get(String(ev._id)) || [];
+      const availability = evaluateRegistrationAvailability(ev, cats);
+      const isDatePast = Boolean(ev.date && ev.date < todayStr);
+      const isLive =
+        ev.status === "published" &&
+        !isDatePast &&
+        !availability.notYetOpen &&
+        !availability.windowExpired;
+      const isPast = ev.status === "closed" || isDatePast || availability.windowExpired;
+      const isUpcoming = ev.status === "published" && !isDatePast && !availability.windowExpired;
+
+      return {
+        id: String(ev._id),
+        slug: ev.slug,
+        name: ev.name,
+        description: ev.description,
+        category: ev.category,
+        date: ev.date,
+        startTime: ev.startTime,
+        endTime: ev.endTime,
+        mode: ev.mode,
+        venue: ev.venue,
+        bannerUrl: ev.bannerUrl,
+        logoUrl: ev.logoUrl,
+        status: ev.status,
+        maxCapacity: availability.maxCapacity,
+        claimedSeats: availability.totalClaimed,
+        remainingSeats: availability.remainingSeats,
+        isRegistrationOpen: availability.isRegistrationOpen,
+        closedReason: availability.closedReason,
+        closedMessage: availability.closedMessage,
+        isLive,
+        isUpcoming,
+        isPast,
+        ticketTierCount: cats.length,
+        organization: {
+          name: ev.organizationId?.name || ev.organizerDetails || "Event Organizer",
+          logoUrl: ev.organizationId?.logoUrl || "",
+        },
+      };
+    });
+
+    return res.status(200).json({ events: serialized });
+  } catch {
+    return res.status(500).json({ message: "Could not load public events directory." });
+  }
+}
+
 async function getPublicEventBySlugController(req, res) {
   try {
     const rawSlug = String(req.params.slug || "")
@@ -135,4 +213,4 @@ async function getPublicEventBySlugController(req, res) {
   }
 }
 
-module.exports = { getPublicEventBySlugController };
+module.exports = { getPublicEventBySlugController, listPublicEventsController };

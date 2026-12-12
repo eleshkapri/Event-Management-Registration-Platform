@@ -1,5 +1,10 @@
 import api from "../../services/api";
 
+export async function listPublicEvents() {
+  const { data } = await api.get("/api/public/events");
+  return data;
+}
+
 export async function getPublicEventBySlug(slug) {
   const { data } = await api.get(`/api/public/events/${encodeURIComponent(slug)}`);
   return data;

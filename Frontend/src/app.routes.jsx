@@ -7,6 +7,7 @@ import {
   EventManageRoute,
   LoginRoute,
   PublicEventRoute,
+  PublicEventsDirectoryRoute,
   RegisterRoute,
   TicketPassRoute,
 } from "./components/RouteLoader";
@@ -39,6 +40,7 @@ export const router = createBrowserRouter([
       </Protected>
     ),
   },
+  { path: "/events", element: <PublicEventsDirectoryRoute /> },
   { path: "/event/:slug", element: <PublicEventRoute /> },
   { path: "/ticket/:registrationId", element: <TicketPassRoute /> },
   { path: "/admin/login", element: <AdminLoginRoute /> },

@@ -1,5 +1,8 @@
 const { Router } = require("express");
-const { getPublicEventBySlugController } = require("../controllers/publicEvent.controller");
+const {
+  getPublicEventBySlugController,
+  listPublicEventsController,
+} = require("../controllers/publicEvent.controller");
 const {
   getPublicTicketPassController,
   registerParticipantController,
@@ -20,6 +23,7 @@ const ticketLookupRateLimiter = createRateLimiter({
 
 const publicRouter = Router();
 
+publicRouter.get("/events", listPublicEventsController);
 publicRouter.get("/events/:slug", getPublicEventBySlugController);
 publicRouter.post("/events/:slug/register", registrationRateLimiter, registerParticipantController);
 publicRouter.get("/tickets/:registrationId", ticketLookupRateLimiter, getPublicTicketPassController);

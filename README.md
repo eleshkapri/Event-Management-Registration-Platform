@@ -57,12 +57,12 @@ The codebase is built modularly to match the hiring assignment specification end
 | Module | Priority | Capabilities Implemented | Key Backend Files | Key Frontend Files |
 | --- | --- | --- | --- | --- |
 | **1. Organization Auth & Isolation** | Core | Org sign-up (name, email, phone, password, magic-byte validated logo upload, description), login, logout (SHA-256 token blacklist), `HttpOnly` JWT cookie auth, and strict server-side org isolation. | `auth.controller.js`, `auth.validator.js`, `auth.middleware.js`, `ownership.middleware.js` | `Auth/pages/Login.jsx`, `Auth/pages/Register.jsx`, `Auth/auth.context.jsx`, `Auth/components/Protected.jsx` |
-| **2. Organization Dashboard** | Core | Portfolio KPIs (total events, active published events, total registrations), Upcoming vs Past event filters, recent registrations feed, and quick Create Event launchpad. | `dashboard.controller.js`, `dashboard.routes.js` | `Dashboard/pages/DashboardPage.jsx`, `Dashboard/dashboard.api.js` |
+| **2. Organization Dashboard** | Core | Portfolio KPIs (total events, active published events, total registrations), Live Events default view + Past & Upcoming toggle tabs, recent registrations feed, and quick Create Event launchpad. | `dashboard.controller.js`, `dashboard.routes.js` | `Dashboard/pages/DashboardPage.jsx`, `Dashboard/dashboard.api.js` |
 | **3. Event Creation & Media** | Core + Bonus | Event creation & editing (title, description, category, date, start/end time, `offline` / `online` / `hybrid` mode, venue/link, organizer & contact fields), banner & logo upload, plus **Bonus** multi-image gallery & promo video link. | `event.controller.js`, `event.validator.js`, `slug.service.js`, `upload.middleware.js` | `Events/pages/CreateEventPage.jsx`, `Events/components/EventDetailsTab.jsx`, `GalleryMediaUploader.jsx` |
 | **4. Landing Page Builder** | Core *(Most Important)* | Zero-code visual page builder with **2 templates** (`editorial-warm`, `summit-split`), **5 color palettes**, **3 font presets**, customizable hero & highlight badges, **7 section types** (`about`, `schedule`, `speakers`, `sponsors`, `venue`, `faqs`, `contact`), section toggle/remove/Up-Down reorder, custom banner/logo upload, and live modal preview. | `builder.controller.js`, `builder.validator.js` | `LandingBuilder/components/LandingBuilderTab.jsx`, `SectionItemEditor.jsx`, `LandingPageRenderer.jsx` |
 | **5. Dynamic Form Builder** | Core + Bonus | Configurable registration fields per event: mark mandatory/optional, reorder fields, custom options for `dropdown`/`radio`/`checkbox`, plus `short_text`, `long_text`, `email`, `phone`, `number`, `date`, optional custom min/max length & number range rules, and **Bonus** `file` field schema. Shared client+server validator runs on live submission. | `form.controller.js`, `form.validator.js` | `FormBuilder/components/FormBuilderTab.jsx`, `DynamicFormRenderer.jsx`, `FormBuilder/utils/validateForm.js` |
 | **6. Ticket Categories & Capacity** | Core | Multiple complimentary ticket categories per event, per-tier `quantity` caps, global event `maxCapacity`, optional registration start/end dates, live seat counters, and atomic seat reservation (`$inc` conditional lock) preventing overbooking races. | `ticket.controller.js`, `ticket.validator.js`, `ticket.service.js` | `Tickets/components/TicketsTab.jsx` |
-| **7. Publishing & Public Link** | Core | Readable collision-safe public URL (`/event/:slug`), publish readiness validation, publish / unpublish (`draft`) / close registrations / cancel state machine, and anonymous access blocking for `draft`, `takedown`, or inactive orgs. | `event.controller.js`, `publicEvent.controller.js` | `Events/pages/EventManagePage.jsx`, `PublicEvent/pages/PublicEventPage.jsx` |
+| **7. Publishing & Public Link** | Core | Readable collision-safe public URL (`/event/:slug`), public `/events` directory (Live Events vs Past & Upcoming toggle), publish readiness validation, publish / unpublish (`draft`) / close registrations / cancel state machine, and anonymous access blocking for `draft`, `takedown`, or inactive orgs. | `event.controller.js`, `publicEvent.controller.js` | `Events/pages/EventManagePage.jsx`, `PublicEvent/pages/PublicEventPage.jsx`, `PublicEventsDirectoryPage.jsx` |
 | **8. Participant Registration & QR** | Core + Bonus | Anonymous participant registration saving all dynamic `submittedData`, unique `EVT-YYYY-HEX` ID, duplicate `(eventId, email/phone)` guard, server `_hp_website` spam check, confirmation screen, confirmation email (Gmail REST HTTPS / IPv4 SMTP / dev JSON fallback), and **Bonus** downloadable PNG QR ticket + live `/ticket/:registrationId` pass page. | `registration.controller.js`, `email.service.js`, `qr.service.js`, `email.templates.js` | `PublicEvent/components/PublicRegistrationFormCard.jsx`, `RegistrationConfirmation.jsx`, `PublicEvent/pages/TicketPassPage.jsx` |
 | **9. Event Management Dashboard** | Core + Bonus | Per-event management hub featuring live `$facet` analytics (total registrations, remaining seats, tier fill breakdown, **Bonus** registrations-over-time bar chart), ReDoS-safe search (`name`, `email`, `phone`, `registrationId`), category/date filters, detail modal, formula-safe CSV export, and event lifecycle actions. | `management.controller.js`, `event.controller.js` | `Events/components/AnalyticsOverviewTab.jsx`, `ParticipantsTab.jsx`, `Events/pages/EventManagePage.jsx` |
 | **10. Platform Admin Panel** | Bonus | Separate `/admin/login` RBAC authentication, platform-wide KPI overview, organization activate/deactivate enforcement (suspending logins & hiding org public pages), and event `takedown` / restore moderation. | `admin.controller.js`, `admin.middleware.js`, `admin.validator.js` | `Admin/pages/AdminLoginPage.jsx`, `Admin/pages/AdminDashboardPage.jsx` |
@@ -111,12 +111,12 @@ The codebase is built modularly to match the hiring assignment specification end
         ├── utils/                  # Client validation, magic-byte check, spotlight helpers
         └── features/
             ├── Auth/               # Login, Register, Protected route guard, AuthContext
-            ├── Dashboard/          # Organization KPIs, upcoming/past tabs, recent registrations
+            ├── Dashboard/          # Organization KPIs, Live vs Past & Upcoming tabs, recent registrations
             ├── Events/             # CreateEventPage, EventManagePage, AnalyticsOverviewTab, ParticipantsTab
             ├── LandingBuilder/     # No-code LandingBuilderTab, SectionItemEditor, LandingPageRenderer
             ├── FormBuilder/        # Dynamic FormBuilderTab, DynamicFormRenderer, validateForm
             ├── Tickets/            # Ticket tiers & window manager (TicketsTab)
-            ├── PublicEvent/        # PublicEventPage (/event/:slug), TicketPassPage (/ticket/:id)
+            ├── PublicEvent/        # PublicEventsDirectoryPage (/events), PublicEventPage (/event/:slug), TicketPassPage (/ticket/:id)
             └── Admin/              # AdminLoginPage (/admin/login), AdminDashboardPage (/admin)
 ```
 
@@ -326,7 +326,7 @@ Seeded automatically on startup by `Backend/src/services/seed.service.js` (unles
 
 | Role | Login Route | Email | Password | Notes |
 | --- | --- | --- | --- | --- |
-| **Organization Account** | `/login` | `hello@northstarforum.in` | `Northstar@2027` | *Northstar Engineering Forum* — preloaded with `techfest-2027` (published), `cloud-systems-workshop` (draft), and `backend-architecture-bootcamp` (past/full) plus sample registrations. |
+| **Organization Account** | `/login` | `hello@northstarforum.in` | `Northstar@2027` | *Northstar Engineering Forum* — preloaded with 2 live events (`techfest-2027` with 250 seats, `cloud-api-forum-2027` with 81 seats), `web-accessibility-workshop-2027` (draft), and `mongodb-api-bootcamp-2026` (past/closed) plus sample registrations. |
 | **Platform Admin** | `/admin/login` | `admin@eventcraft.in` | `AdminCraft@2027` | Configurable via `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Set `DISABLE_DEV_SEED=true` to turn off demo seeding in production. |
 
 You can also create a fresh organization account at `/register` and test full multi-tenant isolation immediately.
@@ -371,6 +371,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 | Method | Endpoint | Auth | Purpose |
 | --- | --- | --- | --- |
+| `GET` | `/api/public/events` | Public | List public live, upcoming, and closed/past events (excludes `draft`, `takedown`, and inactive orgs) |
 | `GET` | `/api/public/events/:slug` | Public | Fetch published/closed/cancelled event landing page, custom form, and remaining ticket availability (blocks `draft`, `takedown`, and inactive orgs) |
 | `POST` | `/api/public/events/:slug/register` | Public (rate-limited) | Validate dynamic answers, block `_hp_website` bots & duplicate `(eventId, email/phone)`, atomically claim seat, issue `EVT-YYYY-HEX`, generate QR assets, and dispatch confirmation email |
 | `GET` | `/api/public/tickets/:registrationId` | Public (rate-limited) | Verify live ticket status by `EVT-YYYY-HEX` ID, returning masked email hint and QR assets (`/ticket/:registrationId`) |
@@ -408,7 +409,7 @@ All API routes are mounted under `/api` (`Backend/src/app.js`).
 
 - **Modules 1–9 (Core)**: Complete end-to-end implementation across Organization Auth, Dashboard, Event Creation, Landing Page Builder (2 templates, 5 theme palettes, 3 font presets, 7 customizable sections, Up/Down ordering, banner/logo uploads, live modal preview), Dynamic Registration Form Builder (10 field types, custom length/range validation), Ticket Categories & Atomic Capacity Control (per-tier caps, global cap, start/end dates), Publishing & Public URLs (`/event/:slug`), Participant Registration (Confirmation screen, `EVT-YYYY-HEX`, email delivery, PNG QR ticket download + `/ticket/:registrationId` pass verification), and Event Management Dashboard (Analytics, Over-Time Chart, Search/Filter, Participant Detail Modal, CSV Export, Lifecycle Actions).
 - **Module 10 (Bonus Admin Panel)**: Dedicated Admin Login (`/admin/login`), platform overview metrics, organization activate/deactivate controls, and event moderation (`takedown` / restore).
-- **Module 11 (UI/UX) & Extras**: Responsive layouts (`320px`–`1440px+` with wrapping topbar actions verified at `0px` horizontal overflow across `320px`, `375px`, `768px`, `1024px`, `1440px`), light/dark warm-stone editorial theme switcher, loading skeletons, accessible keyboard-trapped modals (`useModalAccessibility`), promo video link + multi-image gallery (Bonus Module 3), and **68 passing automated tests** across 11 suites.
+- **Module 11 (UI/UX) & Extras**: Responsive layouts (`320px`–`1440px+` with wrapping topbar actions verified at `0px` horizontal overflow across `320px`, `375px`, `768px`, `1024px`, `1440px`), light/dark warm-stone editorial theme switcher, public `/events` directory (Live vs Past & Upcoming views), loading skeletons, accessible keyboard-trapped modals (`useModalAccessibility`), promo video link + multi-image gallery (Bonus Module 3), and **69 passing automated tests** across 11 suites.
 
 ### Scoped / Skipped Items
 

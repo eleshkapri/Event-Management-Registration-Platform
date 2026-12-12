@@ -95,22 +95,22 @@ export default function Login() {
 
         <div className="auth-showcase__floating-card anim-float">
           <div className="card-row">
-            <strong>TechFest 2027 — Distributed Systems Summit</strong>
-            <span className="chip">Feb 18, 2027 • New Delhi</span>
+            <strong>TechFest 2027 &amp; Cloud API Forum</strong>
+            <span className="chip">2 Live Events • 2027</span>
           </div>
           <div className="card-meta">
-            <span>174 of 250 seats claimed</span>
+            <span>250 &amp; 81 free seat capacities</span>
             <span>&bull;</span>
-            <span>3 ticket categories active</span>
+            <span>Instant QR verification passes</span>
           </div>
         </div>
       </section>
 
       <section className="auth-panel">
         <div className="auth-panel__top">
-          <Link to="/event/techfest-2027" className="btn btn--ghost btn--sm">
+          <Link to="/events" className="btn btn--ghost btn--sm">
             <ExternalLinkIcon />
-            <span>Explore Live Event</span>
+            <span>Browse Live Events</span>
           </Link>
           <ThemeToggle />
         </div>

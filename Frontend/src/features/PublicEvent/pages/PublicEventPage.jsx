@@ -198,6 +198,9 @@ export default function PublicEventPage() {
         </Link>
 
         <div className="public-topbar__actions">
+          <Link to="/events" className="btn btn--ghost btn--sm">
+            Browse Events
+          </Link>
           {canManage ? (
             <Link to={`/events/${event.id}/manage`} className="btn btn--secondary btn--sm">
               Manage Event

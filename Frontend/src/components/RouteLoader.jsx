@@ -65,6 +65,7 @@ const DashboardPage = lazy(() => import("../features/Dashboard/pages/DashboardPa
 const CreateEventPage = lazy(() => import("../features/Events/pages/CreateEventPage"));
 const EventManagePage = lazy(() => import("../features/Events/pages/EventManagePage"));
 const PublicEventPage = lazy(() => import("../features/PublicEvent/pages/PublicEventPage"));
+const PublicEventsDirectoryPage = lazy(() => import("../features/PublicEvent/pages/PublicEventsDirectoryPage"));
 const TicketPassPage = lazy(() => import("../features/PublicEvent/pages/TicketPassPage"));
 const AdminLoginPage = lazy(() => import("../features/Admin/pages/AdminLoginPage"));
 const AdminDashboardPage = lazy(() => import("../features/Admin/pages/AdminDashboardPage"));
@@ -91,6 +92,10 @@ export function EventManageRoute() {
 
 export function PublicEventRoute() {
   return <LazyRoute Component={PublicEventPage} />;
+}
+
+export function PublicEventsDirectoryRoute() {
+  return <LazyRoute Component={PublicEventsDirectoryPage} />;
 }
 
 export function TicketPassRoute() {
